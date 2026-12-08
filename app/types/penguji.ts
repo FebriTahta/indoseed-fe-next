@@ -25,6 +25,7 @@ export interface Penguji {
   laboratorium?: { id: string; kodeLaboratorium: string; namaLaboratorium: string } | null;
   user?: { id: string; username: string; email: string } | null;
   metodeUji: { testMethodId: string; testMethod: { id: string; kode: string; nama: string; jenisUji?: string | null } }[];
+  peran: { peran: string }[];
   sertifikasi: PengujiSertifikasi[];
 }
 
@@ -42,6 +43,7 @@ export interface PengujiFilters {
   status: string;
   laboratoriumId: string;
   testMethodId: string;
+  peran: string;
 }
 
 export interface PengujiPayload {
@@ -50,6 +52,7 @@ export interface PengujiPayload {
   email: string;
   noTelepon?: string | null;
   laboratoriumId: string;
+  peran: string[];
   metodeUjiIds: string[];
   tanggalBergabung: string;
   berlakuHingga?: string | null;

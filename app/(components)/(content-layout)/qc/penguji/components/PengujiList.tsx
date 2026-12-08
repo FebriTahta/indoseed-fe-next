@@ -17,9 +17,10 @@ import AkunPengujiModal from './AkunPengujiModal';
 import { usePengujiPage } from '@/app/hooks/usePengujiPage';
 import { useCurrentUser } from '@/app/hooks/useCurrentUser';
 import { formatDate, formatNumber } from '@/app/lib/format';
+import { PENGUJI_PERAN_OPTIONS, peranLabel } from '@/app/lib/roles';
 import { AkunPenguji, PENGUJI_STATUS, Penguji, PengujiFilters, PengujiStats } from '@/app/types/penguji';
 
-const HEADERS = ['No.', 'Foto', 'Kode Penguji', 'Nama Penguji', 'Laboratorium', 'Metode Uji yang Dikuasai', 'Sertifikasi', 'Status', 'Berlaku Hingga', 'Aksi'];
+const HEADERS = ['No.', 'Foto', 'Nama Penguji', 'Laboratorium', 'Peran', 'Metode Uji yang Dikuasai', 'Sertifikasi', 'Status', 'Berlaku Hingga', 'Aksi'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const persen = (part: number, total: number) =>
@@ -66,6 +67,7 @@ export default function PengujiList() {
       { type: 'select', label: 'Status', key: 'status', options: PENGUJI_STATUS.map((s) => ({ value: s, label: s })), placeholder: 'Semua Status' },
       { type: 'select', label: 'Laboratorium', key: 'laboratoriumId', options: labOptions, placeholder: 'Semua Laboratorium', loading: loadingLab },
       { type: 'select', label: 'Metode Uji', key: 'testMethodId', options: metodeOptions, placeholder: 'Semua Metode Uji', loading: loadingMetode },
+      { type: 'select', label: 'Peran', key: 'peran', options: PENGUJI_PERAN_OPTIONS.map(({ value, label }) => ({ value, label })), placeholder: 'Semua Peran' },
     ],
     [labOptions, loadingLab, metodeOptions, loadingMetode]
   );
@@ -120,12 +122,14 @@ export default function PengujiList() {
         <td className="p-3">
           <UserAvatar name={p.nama} imageUrl={p.foto} size="lg" avatarOnly />
         </td>
-        <td className="p-3 whitespace-nowrap font-medium text-gray-800">{p.kodePenguji}</td>
         <td className="p-3 whitespace-nowrap">
           <span className="block font-medium text-gray-800">{p.nama}</span>
           <span className="block text-[10px] text-gray-500">{p.user?.email || 'Belum memiliki akun'}</span>
         </td>
         <td className="p-3 whitespace-nowrap">{p.laboratorium?.namaLaboratorium || '-'}</td>
+        <td className="p-3 min-w-[180px]">
+          <QcChipList items={PENGUJI_PERAN_OPTIONS.filter((o) => p.peran?.some((r) => r.peran === o.value)).map((o) => peranLabel(o.value))} max={4} />
+        </td>
         <td className="p-3 min-w-[220px]">
           <QcChipList items={p.metodeUji.map((m) => m.testMethod.nama)} />
         </td>

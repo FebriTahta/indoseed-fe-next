@@ -1,9 +1,11 @@
 "use client";
 
-import React from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import QcReasonModal from './QcReasonModal';
 import { ConfirmTone } from '@/app/(components)/(content-layout)/shared/ConfirmDialog';
 import QcStatusBadge from './QcStatusBadge';
+import { HASIL_AKHIR } from '@/app/types/qc';
+import { toDateInputValue } from '@/app/lib/format';
 
 export type ReviewKeputusan = 'setujui' | 'revisi';
 
@@ -14,8 +16,11 @@ interface ReviewHasilModalProps {
   hasilAkhir?: string | null;
   onClose: () => void;
   /** Kembalikan `true` bila berhasil agar modal ditutup. */
-  onSubmit: (keputusan: ReviewKeputusan, catatan?: string) => Promise<boolean>;
+  onSubmit: (keputusan: ReviewKeputusan, catatan?: string, tanggalExpired?: string) => Promise<boolean>;
 }
+
+/** Usulan batas kedaluwarsa awal: 6 bulan sejak hasil disetujui. */
+const BULAN_EXPIRED_DEFAULT = 6;
 
 const COPY: Record<
   ReviewKeputusan,
@@ -39,9 +44,40 @@ const COPY: Record<
   },
 };
 
-/** Konfirmasi review hasil pengujian (setujui / kembalikan untuk revisi). */
+const tambahBulan = (bulan: number) => {
+  const d = new Date();
+  d.setMonth(d.getMonth() + bulan);
+  return toDateInputValue(d);
+};
+
+/** Konfirmasi review hasil pengujian (setujui + batas kedaluwarsa / kembalikan untuk revisi). */
 export default function ReviewHasilModal({ keputusan, noPengujian, hasilAkhir, onClose, onSubmit }: ReviewHasilModalProps) {
   const copy = COPY[keputusan ?? 'setujui'];
+  const setujui = keputusan === 'setujui';
+  const lulus = hasilAkhir === HASIL_AKHIR.LULUS;
+  const fieldId = useId();
+  const [tanggalExpired, setTanggalExpired] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (keputusan) {
+      setTanggalExpired(tambahBulan(BULAN_EXPIRED_DEFAULT));
+      setError('');
+    }
+  }, [keputusan]);
+
+  const besok = toDateInputValue(new Date(Date.now() + 24 * 60 * 60 * 1000));
+
+  const validate = () => {
+    if (!setujui) return null;
+    const pesan = !tanggalExpired
+      ? 'Batas kedaluwarsa wajib diisi'
+      : tanggalExpired < besok
+        ? 'Batas kedaluwarsa harus setelah hari ini'
+        : null;
+    setError(pesan || '');
+    return pesan;
+  };
 
   return (
     <QcReasonModal
@@ -58,12 +94,51 @@ export default function ReviewHasilModal({ keputusan, noPengujian, hasilAkhir, o
           </span>
         </div>
       }
+      extra={
+        setujui && (
+          <div className="mb-3">
+            <label htmlFor={fieldId} className="block text-xs font-medium text-gray-700 mb-1.5">
+              Batas kedaluwarsa (expired) <span className="text-rose-500">*</span>
+            </label>
+            <input
+              id={fieldId}
+              type="date"
+              min={besok}
+              value={tanggalExpired}
+              onChange={(e) => {
+                setTanggalExpired(e.target.value);
+                setError('');
+              }}
+              aria-invalid={Boolean(error)}
+              className={`w-full border rounded-lg px-3 py-2 text-sm outline-none transition-colors focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 ${
+                error ? 'border-rose-400' : 'border-gray-200'
+              }`}
+            />
+            {error ? (
+              <p className="text-xs text-rose-600 mt-1">{error}</p>
+            ) : (
+              <p className="text-[11px] text-gray-500 mt-1">Dipakai gudang untuk urutan keluar barang FIFO / FEFO.</p>
+            )}
+            <p
+              className={`mt-2 flex items-start gap-1.5 rounded-lg px-2.5 py-2 text-[11px] ${
+                lulus ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+              }`}
+            >
+              <i className={lulus ? 'ri-checkbox-circle-line' : 'ri-error-warning-line'}></i>
+              {lulus
+                ? 'Batch keluar dari karantina ke menu Release Benih dan menunggu approval release.'
+                : 'Batch tetap di gudang karantina dan dibuka sebagai kasus di menu Hold / Reject.'}
+            </p>
+          </div>
+        )
+      }
+      validate={validate}
       label={copy.label}
       submitText={copy.submitText}
       required={keputusan === 'revisi'}
       onClose={onClose}
       onSubmit={async (text) => {
-        if (keputusan && (await onSubmit(keputusan, text || undefined))) onClose();
+        if (keputusan && (await onSubmit(keputusan, text || undefined, setujui ? tanggalExpired : undefined))) onClose();
       }}
     />
   );

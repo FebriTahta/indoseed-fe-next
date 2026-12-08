@@ -14,6 +14,14 @@ const STATUS_STYLE: Record<string, { className: string; icon: string }> = {
   Lulus: { className: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: 'ri-checkbox-circle-fill' },
   'Tidak Lulus': { className: 'bg-rose-50 text-rose-700 border-rose-200', icon: 'ri-close-circle-fill' },
   'Tidak Valid': { className: 'bg-red-100 text-red-800 border-red-300', icon: 'ri-error-warning-fill' },
+  // Posisi lot di gudang karantina & kasus hold / reject
+  Karantina: { className: 'bg-sky-50 text-sky-700 border-sky-200', icon: 'ri-shield-line' },
+  'Siap Release': { className: 'bg-lime-50 text-lime-700 border-lime-200', icon: 'ri-inbox-unarchive-line' },
+  Released: { className: 'bg-emerald-100 text-emerald-800 border-emerald-300', icon: 'ri-checkbox-circle-fill' },
+  Hold: { className: 'bg-amber-50 text-amber-700 border-amber-200', icon: 'ri-pause-circle-line' },
+  Reject: { className: 'bg-rose-100 text-rose-800 border-rose-300', icon: 'ri-forbid-line' },
+  'Menunggu Tindak Lanjut': { className: 'bg-orange-50 text-orange-700 border-orange-200', icon: 'ri-time-line' },
+  Proses: { className: 'bg-blue-50 text-blue-700 border-blue-200', icon: 'ri-loader-2-line' },
   Aktif: { className: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: 'ri-checkbox-circle-line' },
   Nonaktif: { className: 'bg-rose-50 text-rose-700 border-rose-200', icon: 'ri-close-circle-line' },
 };

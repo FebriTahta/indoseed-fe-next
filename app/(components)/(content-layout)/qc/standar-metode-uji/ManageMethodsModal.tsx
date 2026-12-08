@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import SearchInput from '@/app/(components)/(content-layout)/shared/SearchInput';
 
 interface ManageMethodsModalProps {
   isOpen: boolean;
@@ -125,16 +126,7 @@ export default function ManageMethodsModal({
           {/* Body */}
           <div className="p-5 flex flex-col gap-4 max-h-[60vh] overflow-y-auto">
             {/* Search */}
-            <div className="relative">
-              <i className="ri-search-line absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
-              <input
-                type="text"
-                className="form-control pl-9 text-sm"
-                placeholder="Cari metode berdasarkan kode atau nama..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
+            <SearchInput placeholder="Cari metode berdasarkan kode atau nama..." value={search} onChange={setSearch} />
 
             {/* Method list */}
             {filtered.length === 0 ? (

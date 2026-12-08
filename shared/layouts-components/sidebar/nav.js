@@ -49,6 +49,9 @@ export const MENUITEMS = [
   { path: "/qc/permintaan-pengujian", icon: <i className="bx bx-file side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Permintaan Pengujian" },
   { path: "/qc/pemeriksaan-pengujian", icon: <i className="bx bx-search-alt side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Pemeriksaan / Pengujian" },
   { path: "/qc/hasil-pengujian", icon: <i className="bx bx-check-shield side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Hasil Pengujian" },
+  { path: "/qc/monitoring-karantina", icon: <i className="bx bx-shield-quarter side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Monitoring Karantina" },
+  { path: "/qc/release-benih", icon: <i className="bx bx-check-double side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Release Benih" },
+  { path: "/qc/hold-reject", icon: <i className="bx bx-error side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Hold / Reject" },
   // { path: "/qc/temuan-qc", icon: <i className="bx bx-error-circle side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Temuan QC" },
   // { path: "/qc/tindakan-koreksi", icon: <i className="bx bx-wrench side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Tindakan Koreksi" },
   // { path: "/qc/standar-mutu", icon: <i className="bx bx-badge-check side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Standar Mutu" },
@@ -65,6 +68,8 @@ export const MENUITEMS = [
   { path: "/gudang/stok-packing", icon: <i className="bx bx-package side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Stok Packing" },
   { path: "/gudang/stok-bahan-treatment", icon: <i className="bx bx-water side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Stok Bahan Treatment" },
   { path: "/gudang/stok-umum", icon: <i className="bx bx-archive side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Stok Umum" },
+  { path: "/gudang/fifo-fefo", icon: <i className="bx bx-sort-up side-menu__icon"></i>, type: "link", active: false, selected: false, title: "FIFO / FEFO" },
+  { path: "/gudang/monitoring-expired", icon: <i className="bx bx-calendar-x side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Monitoring Expired" },
   { path: "/gudang/monitoring-kondisi", icon: <i className="bx bx-thermometer side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Monitoring Gudang" },
   { path: "/gudang", icon: <i className="bx bx-building-house side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Gudang" },
 
@@ -78,38 +83,55 @@ export const MENUITEMS = [
 /**
  * Akses menu per role (prefix path yang boleh tampil & dibuka).
  * Role yang tidak terdaftar di sini (mis. superadmin, admin) melihat seluruh menu.
- * Harus selaras dengan RESTRICTED_ROLE_ACCESS di backend (constants/roles.constants.ts).
+ * Harus selaras dengan RESTRICTED_ROLE_ACCESS & PERAN_ACCESS di backend (constants/roles.constants.ts).
  */
 export const ROLE_MENU_ACCESS = {
-  // Penguji hanya mengelola pengujian miliknya.
-  penguji: ["/qc/pemeriksaan-pengujian/", "/qc/hasil-pengujian/"],
+  // Menu penguji ditentukan oleh perannya (PERAN_MENU_ACCESS).
+  penguji: [],
 };
 
-/** Halaman awal per role terbatas setelah login / saat membuka halaman yang tidak diizinkan. */
-const ROLE_HOME = {
-  penguji: "/qc/pemeriksaan-pengujian",
+/** Menu tambahan per peran penguji; urutan menentukan halaman awal setelah login. */
+const PERAN_MENU_ACCESS = {
+  PENGUJIAN: ["/qc/pemeriksaan-pengujian/", "/qc/hasil-pengujian/"],
+  APPROVE_HASIL: ["/qc/pemeriksaan-pengujian/", "/qc/hasil-pengujian/"],
+  BUAT_PERMINTAAN: ["/qc/permintaan-pengujian/"],
+  APPROVE_RELEASE: ["/qc/monitoring-karantina/", "/qc/release-benih/", "/qc/hold-reject/"],
 };
+const PERAN_URUTAN = ["PENGUJIAN", "APPROVE_HASIL", "BUAT_PERMINTAAN", "APPROVE_RELEASE"];
+
+/** Halaman bagi penguji tanpa peran apa pun (menampilkan pemberitahuan di halaman pemeriksaan). */
+const PENGUJI_FALLBACK_HOME = "/qc/pemeriksaan-pengujian";
 const DEFAULT_HOME = "/dashboard/qc";
 
 const isAllowed = (path, prefixes) =>
   prefixes.some((prefix) => (prefix.endsWith("/") ? `${path}/`.startsWith(prefix) : path === prefix));
 
-const restrictedPrefixes = (roles = []) => {
+const restrictedPrefixes = (roles = [], peran = []) => {
   const unrestricted = roles.length === 0 || roles.some((r) => !ROLE_MENU_ACCESS[r]);
-  return unrestricted ? null : roles.flatMap((r) => ROLE_MENU_ACCESS[r]);
+  if (unrestricted) return null;
+  const prefixes = roles.flatMap((r) => ROLE_MENU_ACCESS[r]);
+  if (roles.includes("penguji")) {
+    prefixes.push(...PERAN_URUTAN.filter((p) => peran.includes(p)).flatMap((p) => PERAN_MENU_ACCESS[p]));
+    if (!prefixes.length) prefixes.push(`${PENGUJI_FALLBACK_HOME}/`);
+  }
+  return prefixes;
 };
 
-/** Apakah path boleh dibuka oleh user dengan role tersebut. */
-export const canAccessPath = (path, roles = []) => {
-  const prefixes = restrictedPrefixes(roles);
+/** Apakah path boleh dibuka oleh user dengan role (dan peran penguji) tersebut. */
+export const canAccessPath = (path, roles = [], peran = []) => {
+  const prefixes = restrictedPrefixes(roles, peran);
   return !prefixes || isAllowed(path.replace(/\/+$/, "") || "/", prefixes);
 };
 
-export const getHomePath = (roles = []) => roles.map((r) => ROLE_HOME[r]).find(Boolean) || DEFAULT_HOME;
+export const getHomePath = (roles = [], peran = []) => {
+  const prefixes = restrictedPrefixes(roles, peran);
+  if (!prefixes) return DEFAULT_HOME;
+  return prefixes[0] ? prefixes[0].replace(/\/$/, "") : DEFAULT_HOME;
+};
 
-/** Filter MENUITEMS sesuai role; judul grup hanya tampil bila ada menu di bawahnya. */
-export const filterMenuByRoles = (items, roles = []) => {
-  const prefixes = restrictedPrefixes(roles);
+/** Filter MENUITEMS sesuai role & peran; judul grup hanya tampil bila ada menu di bawahnya. */
+export const filterMenuByRoles = (items, roles = [], peran = []) => {
+  const prefixes = restrictedPrefixes(roles, peran);
   if (!prefixes) return items;
 
   const result = [];

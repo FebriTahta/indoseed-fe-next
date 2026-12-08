@@ -37,7 +37,7 @@ const PemeriksaanList = () => {
   const { meta } = useQcMeta();
   const { options: komoditasOptions } = useKomoditasOptions();
   // Penguji hanya melihat pengujian miliknya, sehingga filter petugas tidak relevan.
-  const { ready, isPenguji, canReview } = useCurrentUser();
+  const { ready, isPenguji, canUji, canReview, pengujiId } = useCurrentUser();
   const { options: petugasOptions } = usePengujiOptions(ready && !isPenguji);
   const [summary, setSummary] = useState<PemeriksaanSummary | null>(null);
 
@@ -113,7 +113,9 @@ const PemeriksaanList = () => {
   ];
 
   const renderRow = (item: PermintaanPengujian, index: number) => {
-    const action = (isPenguji && PENGUJI_ACTIONS[item.status]) || (canReview && REVIEWER_ACTIONS[item.status]) || DEFAULT_ACTION;
+    // Penguji tidak mereview hasil ujinya sendiri.
+    const bolehReview = canReview && !(isPenguji && item.petugasQcId === pengujiId);
+    const action = (canUji && PENGUJI_ACTIONS[item.status]) || (bolehReview && REVIEWER_ACTIONS[item.status]) || DEFAULT_ACTION;
     const params = (item.parameters || []).filter((p) => p.checked);
     const terisi = params.filter((p) => sudahDiuji({ nilai: p.nilaiHasil, teks: p.hasilTeks, status: p.statusHasil })).length;
     return (

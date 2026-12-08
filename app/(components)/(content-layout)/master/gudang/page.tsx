@@ -74,6 +74,7 @@ export default function MasterGudang() {
     'packing': 'primary',
     'treatment': 'secondary',
     'umum': 'info',
+    'karantina': 'warning',
 
   };
 
@@ -82,6 +83,7 @@ export default function MasterGudang() {
     'packing': 'Gudang Packing',
     'treatment': 'Gudang Bahan Treatment',
     'umum': 'Gudang Umum',
+    'karantina': 'Gudang Karantina',
 
   };
 

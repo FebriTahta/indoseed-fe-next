@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import SpkDatepickr from "@/shared/@spk-reusable-components/spk-packages/datepicker-component";
 import { FilterButton, ResetButton } from '../../shared/ActionButtons';
+import SearchInput from '@/app/(components)/(content-layout)/shared/SearchInput';
 
 export interface FilterOption {
   value: string;
@@ -77,10 +78,7 @@ export default function SharedFilterSection({
         <div className="box-body p-4 grid grid-cols-1 md:grid-cols-7 gap-4 items-end">
           <div>
             <label className="text-xs font-semibold text-gray-600 mb-1 block">Kode Batch / Lot</label>
-            <div className="relative">
-              <input type="text" className="form-control text-sm h-[38px] w-full" placeholder="Cari kode batch..." value={search} onChange={e => setSearch(e.target.value)} />
-              <i className="ri-search-line absolute right-3 top-2.5 text-gray-400"></i>
-            </div>
+            <SearchInput placeholder="Cari kode batch..." value={search} onChange={setSearch} />
           </div>
           <div>
             <label className="text-xs font-semibold text-gray-600 mb-1 block">Komoditas</label>

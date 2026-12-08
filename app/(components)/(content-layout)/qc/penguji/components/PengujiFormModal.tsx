@@ -13,6 +13,7 @@ import { useLaboratoriumOptions, useMetodeUjiOptions } from '@/app/hooks/useQcRe
 import { pengujiService } from '@/app/services/pengujiService';
 import uploadService from '@/app/services/uploadService';
 import { getErrorMessage, toDateInputValue } from '@/app/lib/format';
+import { PENGUJI_PERAN, PENGUJI_PERAN_OPTIONS } from '@/app/lib/roles';
 import { AkunPenguji, PENGUJI_STATUS, Penguji, PengujiPayload, PengujiStatus } from '@/app/types/penguji';
 
 const STATUS_OPTIONS = PENGUJI_STATUS.map((s) => ({ value: s, label: s }));
@@ -27,6 +28,7 @@ interface FormValues {
   email: string;
   noTelepon: string;
   laboratoriumId: string;
+  peran: string[];
   metodeUjiIds: string[];
   tanggalBergabung: string;
   berlakuHingga: string;
@@ -46,6 +48,7 @@ const toForm = (p?: Penguji | null): FormValues => {
     email: p?.user?.email ?? '',
     noTelepon: p?.noTelepon ?? '',
     laboratoriumId: p?.laboratoriumId ?? '',
+    peran: p ? p.peran?.map((r) => r.peran) ?? [] : [PENGUJI_PERAN.PENGUJIAN],
     metodeUjiIds: p?.metodeUji?.map((m) => m.testMethodId) ?? [],
     tanggalBergabung: p ? date(p.tanggalBergabung) : toDateInputValue(),
     berlakuHingga: date(p?.berlakuHingga),
@@ -135,6 +138,7 @@ export default function PengujiFormModal({ isOpen, penguji, onClose, onSaved }: 
   const keteranganLength = watch('keterangan')?.length ?? 0;
   const tanggalBergabung = watch('tanggalBergabung');
   const jenisSertifikasi = watch('jenisSertifikasi');
+  const melakukanPengujian = watch('peran')?.includes(PENGUJI_PERAN.PENGUJIAN);
 
   const upload = async (file: File, folder: string) => {
     const res = await uploadService.uploadFile(file, folder);
@@ -154,6 +158,7 @@ export default function PengujiFormModal({ isOpen, penguji, onClose, onSaved }: 
         email: values.email.trim(),
         noTelepon: values.noTelepon.trim() || null,
         laboratoriumId: values.laboratoriumId,
+        peran: values.peran,
         metodeUjiIds: values.metodeUjiIds,
         tanggalBergabung: values.tanggalBergabung,
         berlakuHingga: values.berlakuHingga || null,
@@ -206,11 +211,17 @@ export default function PengujiFormModal({ isOpen, penguji, onClose, onSaved }: 
                 )}
               />
             </Field>
-            <Field label="Metode Uji yang Dikuasai" htmlFor="pg-metode" required error={errors.metodeUjiIds?.message} hint="Pilih satu atau lebih metode uji">
+            <Field
+              label="Metode Uji yang Dikuasai"
+              htmlFor="pg-metode"
+              required={melakukanPengujian}
+              error={errors.metodeUjiIds?.message}
+              hint={melakukanPengujian ? 'Pilih satu atau lebih metode uji' : 'Opsional bila penguji tidak melakukan pengujian'}
+            >
               <Controller
                 name="metodeUjiIds"
                 control={control}
-                rules={{ validate: (v) => v.length > 0 || 'Pilih minimal satu metode uji' }}
+                rules={{ validate: (v) => !melakukanPengujian || v.length > 0 || 'Pilih minimal satu metode uji' }}
                 render={({ field }) => (
                   <QcMultiSelect id="pg-metode" options={metodeOptions} value={field.value} onChange={field.onChange} placeholder="Pilih metode uji" isLoading={loadingMetode} invalid={!!errors.metodeUjiIds} />
                 )}
@@ -252,7 +263,52 @@ export default function PengujiFormModal({ isOpen, penguji, onClose, onSaved }: 
 
         <hr className="border-gray-100" />
 
-        <Section no={2} title="Informasi Tambahan">
+        <section className="pt-1">
+          <h6 className="flex items-center gap-2 text-sm font-semibold text-emerald-700 mb-1">
+            <i className="ri-user-settings-line"></i> 2. Peran Penguji <span className="text-rose-500">*</span>
+          </h6>
+          <p className="text-[11px] text-gray-400 mb-3">Pilih satu atau lebih peran. Penguji tidak dapat menyetujui hasil uji yang ia kerjakan sendiri.</p>
+          <Controller
+            name="peran"
+            control={control}
+            rules={{ validate: (v) => v.length > 0 || 'Pilih minimal satu peran' }}
+            render={({ field }) => (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {PENGUJI_PERAN_OPTIONS.map((opt) => {
+                  const checked = field.value.includes(opt.value);
+                  return (
+                    <label
+                      key={opt.value}
+                      htmlFor={`pg-peran-${opt.value}`}
+                      className={`flex items-start gap-2.5 rounded-lg border p-3 cursor-pointer transition-colors ${
+                        checked ? 'border-emerald-500 bg-emerald-50/60' : 'border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      <input
+                        id={`pg-peran-${opt.value}`}
+                        type="checkbox"
+                        className="form-check-input mt-0.5"
+                        checked={checked}
+                        onChange={(e) =>
+                          field.onChange(e.target.checked ? [...field.value, opt.value] : field.value.filter((v) => v !== opt.value))
+                        }
+                      />
+                      <span>
+                        <span className="block text-xs font-medium text-gray-800">{opt.label}</span>
+                        <span className="block text-[11px] text-gray-500">{opt.deskripsi}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          />
+          {errors.peran?.message && <p className="text-xs text-rose-600 mt-1">{errors.peran.message}</p>}
+        </section>
+
+        <hr className="border-gray-100" />
+
+        <Section no={3} title="Informasi Tambahan">
           <Field label="Tanggal Bergabung" htmlFor="pg-bergabung" required error={errors.tanggalBergabung?.message}>
             <input id="pg-bergabung" type="date" {...register('tanggalBergabung', { required: 'Tanggal bergabung wajib diisi' })} className={inputClass(!!errors.tanggalBergabung)} />
           </Field>
@@ -293,7 +349,7 @@ export default function PengujiFormModal({ isOpen, penguji, onClose, onSaved }: 
 
         <hr className="border-gray-100" />
 
-        <Section no={3} title="Sertifikasi (Opsional)">
+        <Section no={4} title="Sertifikasi (Opsional)">
           <Field label="Jenis Sertifikasi" htmlFor="pg-jenis-sertifikasi" hint="Kosongkan bila penguji belum bersertifikat">
             <Controller
               name="jenisSertifikasi"

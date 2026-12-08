@@ -16,6 +16,10 @@ interface QcReasonModalProps {
   submitText?: string;
   /** Wajib diisi minimal 3 karakter (mis. alasan penolakan / catatan revisi). */
   required?: boolean;
+  /** Isian tambahan di atas catatan (mis. tanggal kedaluwarsa). */
+  extra?: React.ReactNode;
+  /** Validasi isian tambahan; kembalikan pesan galat untuk membatalkan submit. */
+  validate?: () => string | null;
   onClose: () => void;
   onSubmit: (text: string) => Promise<void> | void;
 }
@@ -32,6 +36,8 @@ export default function QcReasonModal({
   placeholder = 'Tulis catatan...',
   submitText = 'Simpan',
   required,
+  extra,
+  validate,
   onClose,
   onSubmit,
 }: QcReasonModalProps) {
@@ -48,6 +54,7 @@ export default function QcReasonModal({
   }, [isOpen]);
 
   const handleConfirm = async () => {
+    if (validate?.()) return;
     if (required && text.trim().length < 3) {
       setError(`${label} wajib diisi (minimal 3 karakter)`);
       return;
@@ -73,6 +80,7 @@ export default function QcReasonModal({
       onConfirm={handleConfirm}
       onCancel={onClose}
     >
+      {extra}
       <label htmlFor={fieldId} className="block text-xs font-medium text-gray-700 mb-1.5">
         {label} {required && <span className="text-rose-500">*</span>}
       </label>

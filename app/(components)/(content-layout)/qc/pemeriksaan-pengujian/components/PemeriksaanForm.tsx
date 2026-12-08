@@ -38,7 +38,9 @@ const PemeriksaanForm: React.FC<{ id: string }> = ({ id }) => {
   const [reviewDialog, setReviewDialog] = useState<ReviewKeputusan | null>(null);
 
   const confirm = useConfirm();
-  const { canReview, isPenguji } = useCurrentUser();
+  const { canReview, canUji, isPenguji, pengujiId } = useCurrentUser();
+  // Penguji tidak boleh memutuskan hasil uji yang ia kerjakan sendiri (pemisahan tugas).
+  const bolehReview = canReview && !(isPenguji && data?.petugasQcId === pengujiId);
 
   const goBack = async () => {
     if (
@@ -144,7 +146,7 @@ const PemeriksaanForm: React.FC<{ id: string }> = ({ id }) => {
               </button>
             </>
           )}
-          {data.status === QC_STATUS.MENUNGGU_REVIEW && canReview && (
+          {data.status === QC_STATUS.MENUNGGU_REVIEW && bolehReview && (
             <>
               <button type="button" disabled={busy} onClick={() => setReviewDialog("revisi")} className={buttonClass("warning")}>
                 <i className="ri-arrow-go-back-line"></i> Kembalikan (Revisi)
@@ -170,7 +172,7 @@ const PemeriksaanForm: React.FC<{ id: string }> = ({ id }) => {
           <ParameterBelumDiujiAlert
             variant="tidak-valid"
             parameters={data.parameterBelumDiuji || []}
-            onUjiUlang={canReview ? state.ujiUlang : undefined}
+            onUjiUlang={bolehReview ? state.ujiUlang : undefined}
             busy={busy}
           />
         )}
@@ -179,8 +181,8 @@ const PemeriksaanForm: React.FC<{ id: string }> = ({ id }) => {
             <i className="ri-information-line"></i> Permintaan ini belum disetujui sehingga belum dapat diperiksa.
           </div>
         )}
-        {data.status === QC_STATUS.SAMPLING && isPenguji && <TerimaSampelCard data={data} busy={busy} onSubmit={state.terimaSampel} />}
-        {(data.status === QC_STATUS.SAMPLING || data.status === QC_STATUS.DALAM_PENGUJIAN) && !isPenguji && (
+        {data.status === QC_STATUS.SAMPLING && canUji && <TerimaSampelCard data={data} busy={busy} onSubmit={state.terimaSampel} />}
+        {(data.status === QC_STATUS.SAMPLING || data.status === QC_STATUS.DALAM_PENGUJIAN) && !canUji && (
           <PengujiOnlyNotice petugas={data.petugasQc?.nama} />
         )}
 
@@ -247,7 +249,7 @@ const PemeriksaanForm: React.FC<{ id: string }> = ({ id }) => {
 
             {activeTab === "audit" && (
               <QcCard title="Audit Trail" icon="ri-history-line">
-                <QcTimeline items={data.riwayat || []} />
+                <QcTimeline items={data.riwayat || []} pageSize={5} />
               </QcCard>
             )}
           </div>

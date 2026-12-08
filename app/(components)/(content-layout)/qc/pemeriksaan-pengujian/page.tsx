@@ -10,8 +10,8 @@ import { useCurrentUser } from "@/app/hooks/useCurrentUser";
 
 const PemeriksaanPengujianPage = () => {
   const router = useRouter();
-  // Penguji tidak membuat permintaan pengujian (menu Permintaan tidak termasuk aksesnya).
-  const { isPenguji } = useCurrentUser();
+  // Penguji hanya membuat permintaan bila memiliki peran "Buat Permintaan".
+  const { canCreatePermintaan } = useCurrentUser();
 
   return (
     <>
@@ -33,7 +33,7 @@ const PemeriksaanPengujianPage = () => {
             </div>
           </div>
           <div className="flex gap-2">
-            {!isPenguji && (
+            {canCreatePermintaan && (
               <AddButton label="Permintaan Pengujian" onClick={() => router.push("/qc/permintaan-pengujian/create")} />
             )}
             <ExportButton label="Laporan" onClick={() => {}} />

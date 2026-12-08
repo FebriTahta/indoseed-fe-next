@@ -105,6 +105,10 @@ export interface QcMeta {
   hasilAkhir: string[];
   /** Rekomendasi default per kesimpulan, mis. { Lulus: 'Lanjut Proses' }. */
   rekomendasiDefault: Record<string, string>;
+  karantinaStatuses: string[];
+  tindakLanjutStatuses: string[];
+  /** Pilihan tindak lanjut kasus hold / reject. */
+  tindakLanjutOpsi: string[];
 }
 
 export interface SelectOption {
@@ -208,6 +212,7 @@ export interface PermintaanPengujian {
   jumlahSampel?: number | null;
   satuanSampel?: string | null;
   metodeSampling?: string | null;
+  jumlahHariPengujian?: number | null;
   pengambilSampel?: string | null;
   pengambilSampelId?: string | null;
   pemohon: string;
@@ -346,3 +351,139 @@ export const HASIL_AKHIR = {
   LULUS: 'Lulus',
   TIDAK_LULUS: 'Tidak Lulus',
 } as const;
+
+// ---------- Karantina, Release & Hold / Reject ----------
+
+/** Posisi lot benih di gudang karantina (cermin `KARANTINA_STATUS` di backend). */
+export const KARANTINA_STATUS = {
+  KARANTINA: 'Karantina',
+  HOLD: 'Hold',
+  REJECT: 'Reject',
+  SIAP_RELEASE: 'Siap Release',
+  RELEASED: 'Released',
+} as const;
+
+export const TINDAK_LANJUT_STATUS = {
+  MENUNGGU: 'Menunggu Tindak Lanjut',
+  PROSES: 'Proses',
+  SELESAI: 'Selesai',
+} as const;
+
+export type KarantinaScope = 'monitoring' | 'release' | 'hold-reject';
+
+export interface KarantinaBenih {
+  id: string;
+  permintaanId: string;
+  kodeBatch: string;
+  komoditas?: string | null;
+  varietas?: string | null;
+  asalBenih?: string | null;
+  gudangId?: string | null;
+  lokasiGudang?: string | null;
+  tanggalMasuk: string;
+  stokFisikKg: number;
+  beratSampel?: number | null;
+  satuanSampel?: string | null;
+  status: string;
+  hasilQc?: string | null;
+  tanggalExpired?: string | null;
+  tanggalKeputusan?: string | null;
+  noNcr?: string | null;
+  keputusanNcr?: string | null;
+  ketidaksesuaian?: string | null;
+  tindakLanjut?: string | null;
+  picTindakLanjut?: string | null;
+  targetTindakLanjut?: string | null;
+  statusTindakLanjut?: string | null;
+  catatanTindakLanjut?: string | null;
+  noRelease?: string | null;
+  kodeBarang?: string | null;
+  tanggalRelease?: string | null;
+  direleaseOleh?: string | null;
+  catatanRelease?: string | null;
+  lamaKarantina: number;
+  updatedAt: string;
+  gudang?: { id: string; kodeGudang: string; namaGudang: string } | null;
+  permintaan: {
+    id: string;
+    noPermintaan: string;
+    noPengujian?: string | null;
+    status: string;
+    hasilAkhir?: string | null;
+    prioritas?: string | null;
+    tanggalSelesaiUji?: string | null;
+    tanggalReview?: string | null;
+    direviewOleh?: string | null;
+    petugasQc?: { id: string; nama: string } | null;
+    parameters: Pick<PermintaanPengujianParameter, 'id' | 'nama' | 'nilaiHasil' | 'hasilTeks' | 'statusHasil' | 'standar' | 'satuan'>[];
+  };
+  riwayat?: PermintaanPengujianRiwayat[];
+}
+
+export interface KarantinaRiwayat extends PermintaanPengujianRiwayat {
+  permintaanId: string;
+  kodeBatch: string;
+  karantinaId?: string | null;
+  noDokumen?: string | null;
+}
+
+export interface KarantinaListParams {
+  search?: string;
+  scope?: KarantinaScope;
+  status?: string;
+  statusPengujian?: string;
+  statusTindakLanjut?: string;
+  komoditas?: string;
+  gudangId?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface MonitoringKarantinaSummary {
+  ringkasan: {
+    total: number;
+    menungguSampling: number;
+    dalamPengujian: number;
+    menungguApproval: number;
+    released: number;
+    holdReject: number;
+    ditolak: number;
+  };
+  aging: { label: string; total: number; persen: number }[];
+  peringatan: {
+    melewatiBatas: number;
+    hold: number;
+    approvalTertunda: number;
+    sampelBelumDiambil: number;
+    batasAgingHari: number;
+    batasApprovalHari: number;
+  };
+  kondisiLokasi: {
+    id: string;
+    kodeGudang: string;
+    namaGudang: string;
+    jumlahLot: number;
+    kondisi: { suhu?: number | null; rh?: number | null; status: string; waktuPengukuran: string } | null;
+  }[];
+}
+
+export interface ReleaseSummary {
+  total: number;
+  menungguApproval: number;
+  released: number;
+  releasedBulanIni: number;
+  approvalTertunda: number;
+  expiredDekat: number;
+  batasApprovalHari: number;
+}
+
+export interface HoldRejectSummary {
+  kasusAktif: number;
+  hold: number;
+  reject: number;
+  menungguTindakLanjut: number;
+  dalamTindakLanjut: number;
+  selesaiBulanIni: number;
+  melewatiTarget: number;
+  kategori: { nama: string; total: number; persen: number }[];
+}

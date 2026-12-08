@@ -10,7 +10,7 @@ import { useCurrentUser } from "@/app/hooks/useCurrentUser";
 
 const HasilPengujianPage = () => {
   const router = useRouter();
-  const { isPenguji } = useCurrentUser();
+  const { canUji } = useCurrentUser();
 
   return (
     <>
@@ -28,7 +28,7 @@ const HasilPengujianPage = () => {
             </div>
           </div>
           <div className="flex gap-2">
-            {isPenguji && (
+            {canUji && (
               <AddButton
                 label="Input Hasil Pengujian"
                 onClick={() => router.push("/qc/pemeriksaan-pengujian")}

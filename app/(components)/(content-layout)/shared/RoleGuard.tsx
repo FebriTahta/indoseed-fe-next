@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { canAccessPath, getHomePath } from "@/shared/layouts-components/sidebar/nav";
-import { getUserRoles } from "@/app/lib/auth";
+import { getUserPeran, getUserRoles } from "@/app/lib/auth";
 
 /**
  * Cegah user ber-role terbatas membuka halaman di luar aksesnya lewat URL langsung.
@@ -16,11 +16,12 @@ export default function RoleGuard({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const roles = getUserRoles();
-    if (canAccessPath(pathname, roles)) {
+    const peran = getUserPeran();
+    if (canAccessPath(pathname, roles, peran)) {
       setAllowed(true);
     } else {
       setAllowed(false);
-      router.replace(getHomePath(roles));
+      router.replace(getHomePath(roles, peran));
     }
   }, [pathname, router]);
 

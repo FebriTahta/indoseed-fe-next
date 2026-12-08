@@ -56,8 +56,9 @@ export const pemeriksaanPengujianService = {
   submitReview: async (id: string) =>
     (await axiosInstance.post<ApiData<PermintaanPengujian>>(`${PEMERIKSAAN_URL}/${id}/submit-review`)).data,
 
-  review: async (id: string, keputusan: 'setujui' | 'revisi', catatan?: string) =>
-    (await axiosInstance.post<ApiData<PermintaanPengujian>>(`${PEMERIKSAAN_URL}/${id}/review`, { keputusan, catatan })).data,
+  /** `tanggalExpired` (yyyy-mm-dd) wajib saat menyetujui: batas kedaluwarsa benih untuk FIFO / FEFO. */
+  review: async (id: string, keputusan: 'setujui' | 'revisi', catatan?: string, tanggalExpired?: string) =>
+    (await axiosInstance.post<ApiData<PermintaanPengujian>>(`${PEMERIKSAAN_URL}/${id}/review`, { keputusan, catatan, tanggalExpired })).data,
 
   /** Hasil tidak valid (ada parameter belum diuji) → kembali ke Dalam Pengujian. */
   ujiUlang: async (id: string, alasan: string) =>

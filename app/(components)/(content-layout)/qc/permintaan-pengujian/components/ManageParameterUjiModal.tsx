@@ -184,10 +184,7 @@ export default function ManageParameterUjiModal({
       const matchSearch =
         !q ||
         p.nama.toLowerCase().includes(q) ||
-        p.kode.toLowerCase().includes(q) ||
-        (p.kategori || '').toLowerCase().includes(q) ||
-        (p.metode?.nama || '').toLowerCase().includes(q) ||
-        (p.metode?.kode || '').toLowerCase().includes(q);
+        (p.kategori || '').toLowerCase().includes(q);
 
       const matchCategory =
         selectedCategory === 'Semua' || p.kategori === selectedCategory;
@@ -320,7 +317,7 @@ export default function ManageParameterUjiModal({
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Cari kode (P001), nama parameter, metode uji, atau kategori..."
+                    placeholder="Cari nama parameter atau kategori..."
                     className="w-full pl-9 pr-9 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
                   />
                   {search && (
@@ -388,10 +385,8 @@ export default function ManageParameterUjiModal({
                   <thead className="bg-gray-50/80 text-gray-600 text-xs font-semibold uppercase tracking-wider sticky top-0 z-10 border-b border-gray-200">
                     <tr>
                       <th className="px-4 py-3 w-12 text-center">Pilih</th>
-                      <th className="px-4 py-3 w-24">Kode</th>
                       <th className="px-4 py-3">Nama Parameter</th>
                       <th className="px-4 py-3">Kategori</th>
-                      <th className="px-4 py-3">Metode Uji Terkait</th>
                       <th className="px-4 py-3">Batas Acuan / Standar</th>
                       <th className="px-4 py-3 w-20 text-center">Status</th>
                       <th className="px-4 py-3 w-28 text-center">Aksi</th>
@@ -400,14 +395,14 @@ export default function ManageParameterUjiModal({
                   <tbody className="divide-y divide-gray-100">
                     {isLoading ? (
                       <tr>
-                        <td colSpan={8} className="px-4 py-12 text-center text-gray-500">
+                        <td colSpan={6} className="px-4 py-12 text-center text-gray-500">
                           <i className="ri-loader-4-line text-2xl animate-spin text-emerald-600 inline-block mb-2"></i>
                           <p className="text-xs">Memuat parameter dari database...</p>
                         </td>
                       </tr>
                     ) : filteredParameters.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="px-4 py-12 text-center text-gray-400">
+                        <td colSpan={6} className="px-4 py-12 text-center text-gray-400">
                           <i className="ri-flask-line text-3xl mb-2 inline-block text-gray-300"></i>
                           <p className="text-sm font-medium text-gray-600">Tidak ada parameter yang sesuai</p>
                           <p className="text-xs text-gray-400 mt-1">
@@ -430,10 +425,6 @@ export default function ManageParameterUjiModal({
                             ? 'bg-rose-50 text-rose-700 border-rose-200'
                             : 'bg-purple-50 text-purple-700 border-purple-200';
 
-                        const isMetodeGlobal =
-                          !p.metode?.komoditas ||
-                          p.metode.komoditas.toLowerCase() === 'semua komoditas';
-
                         return (
                           <tr
                             key={idKey}
@@ -450,11 +441,6 @@ export default function ManageParameterUjiModal({
                                 className="w-4 h-4 text-emerald-600 bg-gray-100 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer"
                               />
                             </td>
-                            <td className="px-4 py-3 font-mono text-xs font-semibold text-gray-700">
-                              <span className="bg-gray-100 px-2 py-0.5 rounded text-gray-800">
-                                {p.kode}
-                              </span>
-                            </td>
                             <td className="px-4 py-3">
                               <div className="font-semibold text-gray-900">{p.nama}</div>
                               {p.definisi && (
@@ -467,28 +453,6 @@ export default function ManageParameterUjiModal({
                               <span className={`px-2 py-0.5 text-xs font-medium rounded-md border ${categoryColor}`}>
                                 {p.kategori || 'Umum'}
                               </span>
-                            </td>
-                            <td className="px-4 py-3">
-                              {p.metode ? (
-                                <div>
-                                  <span className="font-medium text-gray-800 text-xs">
-                                    {p.metode.kode ? `${p.metode.kode} - ` : ''}{p.metode.nama}
-                                  </span>
-                                  <div className="text-[10px] text-gray-500 mt-0.5 flex items-center gap-1">
-                                    <span
-                                      className={`inline-block px-1.5 py-0.2 rounded font-medium ${
-                                        isMetodeGlobal
-                                          ? 'bg-gray-100 text-gray-600'
-                                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                      }`}
-                                    >
-                                      {isMetodeGlobal ? 'Metode Global' : p.metode.komoditas}
-                                    </span>
-                                  </div>
-                                </div>
-                              ) : (
-                                <span className="text-gray-400 text-xs">-</span>
-                              )}
                             </td>
                             <td className="px-4 py-3 font-medium text-gray-800 text-xs">
                               {p.batasAcuan ? (
