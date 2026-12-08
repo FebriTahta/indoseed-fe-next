@@ -3,6 +3,7 @@
 import { iconButtonClass } from "@/app/(components)/(content-layout)/shared/buttonStyles";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useCurrentUser } from "@/app/hooks/useCurrentUser";
 import { toast } from "react-toastify";
 import DataTable from "@/app/(components)/(content-layout)/shared/DataTable";
 import { useConfirm } from "@/app/(components)/(content-layout)/shared/ConfirmDialog";
@@ -45,6 +46,7 @@ const toOption = (options: { value: string; label: string }[], value?: string) =
 const PermintaanList = () => {
   const router = useRouter();
   const { meta } = useQcMeta();
+  const { isPenguji, username, canCreatePermintaan, canApprovePermintaan } = useCurrentUser();
   const { options: komoditasOptions } = useKomoditasOptions();
   const { options: lookupOptions, labelOf } = useQcLookups(["PEMOHON", "PRIORITAS"]);
   const [summary, setSummary] = useState<PermintaanSummary>(EMPTY_SUMMARY);
@@ -176,7 +178,9 @@ const PermintaanList = () => {
   const renderRow = (item: PermintaanPengujian, index: number) => {
     const paramCount = item.parameters?.filter((p) => p.checked).length || 0;
     const editable = isEditable(item.status);
-    const waitingApproval = item.status === QC_STATUS.MENUNGGU_PERSETUJUAN;
+    const waitingApproval = item.status === QC_STATUS.MENUNGGU_PERSETUJUAN && canApprovePermintaan;
+    // Penguji hanya boleh mengubah / menghapus permintaan yang ia buat sendiri.
+    const bolehUbah = editable && canCreatePermintaan && (!isPenguji || item.dibuatOleh === username);
 
     return (
       <tr key={item.id} className="hover:bg-gray-50 border-b border-defaultborder transition-colors text-xs">
@@ -230,13 +234,13 @@ const PermintaanList = () => {
                 </button>
               </>
             )}
-            {meta.pemeriksaanStatuses.includes(item.status) && (
+            {meta.pemeriksaanStatuses.includes(item.status) && !isPenguji && (
               <ViewIconButton
                 title="Lihat pemeriksaan"
                 onClick={() => router.push(`/qc/pemeriksaan-pengujian/${item.id}`)}
               />
             )}
-            {editable && (
+            {bolehUbah && (
               <>
                 <EditIconButton
                   title={item.status === QC_STATUS.DITOLAK ? "Perbaiki & ajukan ulang" : "Edit Permintaan"}
@@ -261,7 +265,7 @@ const PermintaanList = () => {
         searchPlaceholder="Cari no. permintaan, batch, petani..."
         selectFilters={filterConfig}
         onReset={list.resetFilters}
-        onAdd={() => router.push("/qc/permintaan-pengujian/create")}
+        onAdd={canCreatePermintaan ? () => router.push("/qc/permintaan-pengujian/create") : undefined}
         addLabel="Buat Permintaan"
       />
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from './ActionButtons';
 import SpkSelect from '@/shared/@spk-reusable-components/spk-packages/spk-reactselect';
+import SearchInput from './SearchInput';
 
 export interface FilterSelectConfig {
   value: any;
@@ -61,18 +62,13 @@ export default function FilterRow({
       <div className="box-body p-4 flex flex-col md:flex-row justify-between items-center gap-4 flex-wrap bg-gray-50/50">
         <div className="flex flex-col sm:flex-row flex-wrap items-center gap-3 w-full md:w-auto">
           {/* Search Field */}
-          <div className="relative w-full sm:w-64 group">
-            <input
-              type="text"
-              value={localSearch}
-              onChange={(e) => setLocalSearch(e.target.value)}
-              className="form-control w-full pl-3 pr-9 py-2 border border-defaultborder rounded-md text-sm transition-all duration-300 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white shadow-sm hover:border-emerald-400"
-              placeholder={searchPlaceholder}
-            />
-            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-gray-400 group-hover:text-emerald-500 transition-colors duration-300">
-              <i className="ri-search-2-line text-sm"></i>
-            </div>
-          </div>
+          <SearchInput
+            value={localSearch}
+            onChange={setLocalSearch}
+            placeholder={searchPlaceholder}
+            title={searchPlaceholder}
+            wrapperClassName="w-full sm:w-72"
+          />
 
           {/* Dynamic Select Filters */}
           {selectFilters.map((config, index) => (

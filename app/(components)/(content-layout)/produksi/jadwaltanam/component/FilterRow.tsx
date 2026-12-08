@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import SpkSelect from '@/shared/@spk-reusable-components/spk-packages/spk-reactselect';
 import SpkDatepickr from '@/shared/@spk-reusable-components/spk-packages/datepicker-component';
+import SearchInput from '@/app/(components)/(content-layout)/shared/SearchInput';
 
 export interface FilterSelectConfig {
   value: any;
@@ -65,16 +66,7 @@ export default function FilterRow({
                   {searchTitle}
                 </label>
               )}
-              <div className="relative flex items-center">
-                <input
-                  type="text"
-                  value={search || ''}
-                  onChange={(e) => onSearchChange(e.target.value)}
-                  placeholder={searchPlaceholder}
-                  className="form-control text-xs border border-gray-300 rounded-md py-1.5 px-3 pr-8 w-full font-medium text-gray-700 bg-white"
-                />
-                <i className="ri-search-line absolute right-2.5 text-gray-400 text-xs pointer-events-none z-10"></i>
-              </div>
+              <SearchInput value={search || ''} onChange={onSearchChange} placeholder={searchPlaceholder} size="sm" />
             </div>
           )}
 

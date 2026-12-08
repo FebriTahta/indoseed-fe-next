@@ -7,6 +7,7 @@ import FilterField from '@/app/(components)/(content-layout)/shared/FilterField'
 import QcSelect from './QcSelect';
 import { SelectOption } from '@/app/types/qc';
 import { toDateInputValue } from '@/app/lib/format';
+import SearchInput from '@/app/(components)/(content-layout)/shared/SearchInput';
 
 type StringKeys<F> = { [K in keyof F]: F[K] extends string ? K : never }[keyof F] & string;
 
@@ -59,17 +60,13 @@ export default function QcFilterBar<F extends object>({ id, value, fields, onApp
     switch (field.type) {
       case 'search':
         return (
-          <div className="relative">
-            <input
-              id={fieldId}
-              type="search"
-              value={get(field.key)}
-              onChange={(e) => set({ [field.key]: e.target.value } as Partial<Record<StringKeys<F>, string>>)}
-              placeholder={field.placeholder}
-              className="form-control text-sm h-[38px] w-full pr-9"
-            />
-            <i className="ri-search-line absolute right-3 top-2.5 text-gray-400 pointer-events-none"></i>
-          </div>
+          <SearchInput
+            id={fieldId}
+            value={get(field.key)}
+            onChange={(v) => set({ [field.key]: v } as Partial<Record<StringKeys<F>, string>>)}
+            placeholder={field.placeholder}
+            title={field.placeholder}
+          />
         );
       case 'select':
         return (

@@ -51,7 +51,9 @@ export default function HasilDetailPanel({ state, onClose }: HasilDetailPanelPro
   const { data, loading, error, busy, review, ujiUlang } = state;
   const [tab, setTab] = useState<TabKey>("ringkasan");
   const [reviewDialog, setReviewDialog] = useState<ReviewKeputusan | null>(null);
-  const { canReview } = useCurrentUser();
+  const { canReview: canReviewRole, isPenguji, pengujiId } = useCurrentUser();
+  // Penguji tidak boleh memutuskan hasil uji yang ia kerjakan sendiri (pemisahan tugas).
+  const canReview = canReviewRole && !(isPenguji && data?.petugasQcId === pengujiId);
 
   // Kembali ke tab Ringkasan setiap kali berpindah data.
   useEffect(() => setTab("ringkasan"), [data?.id]);

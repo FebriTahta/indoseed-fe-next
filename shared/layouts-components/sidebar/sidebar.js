@@ -3,7 +3,7 @@ import Link from 'next/link';
 import React, { Fragment, useEffect, useRef, useState } from 'react'
 import SimpleBar from 'simplebar-react';
 import { MENUITEMS, filterMenuByRoles } from '../../layouts-components/sidebar/nav';
-import { getUserRoles } from '@/app/lib/auth';
+import { getUserPeran, getUserRoles } from '@/app/lib/auth';
 import Menuloop from './menuloop';
 import { data$, getState, setState } from '../services/switcherServices';
 import { usePathname } from 'next/navigation';
@@ -31,7 +31,7 @@ const Sidebar = () => {
 	// Menu yang tampil disesuaikan dengan role user login (dibaca setelah mount agar cocok dengan SSR).
 	const [visibleMenu, setVisibleMenu] = useState(MENUITEMS);
 	useEffect(() => {
-		setVisibleMenu(filterMenuByRoles(MENUITEMS, getUserRoles()));
+		setVisibleMenu(filterMenuByRoles(MENUITEMS, getUserRoles(), getUserPeran()));
 	}, []);
 
 	const slidesArrow = (selector) => document.querySelector(selector);

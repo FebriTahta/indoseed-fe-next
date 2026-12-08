@@ -82,7 +82,7 @@ export function useQcLookups(kategori: QcLookupKategori[]) {
 
 // ---------- Metadata alur status ----------
 
-const EMPTY_META: QcMeta = { statuses: [], pemeriksaanStatuses: [], hasilStatuses: [], editableStatuses: [], hasilAkhir: [], rekomendasiDefault: {} };
+const EMPTY_META: QcMeta = { statuses: [], pemeriksaanStatuses: [], hasilStatuses: [], editableStatuses: [], hasilAkhir: [], rekomendasiDefault: {}, karantinaStatuses: [], tindakLanjutStatuses: [], tindakLanjutOpsi: [] };
 
 export function useQcMeta() {
   const { data, loading } = useCachedResource('meta', async () => (await qcLookupService.getMeta()).data, EMPTY_META);
@@ -91,11 +91,12 @@ export function useQcMeta() {
 
 // ---------- Referensi data master lain ----------
 
-export function usePengujiOptions(enabled = true) {
+/** Penguji aktif; `peran` membatasi ke penguji yang memiliki peran tersebut (mis. pengambil sampel → PENGUJIAN). */
+export function usePengujiOptions(enabled = true, peran?: string) {
   const { data, loading } = useCachedResource(
-    'penguji:aktif',
+    `penguji:aktif:${peran || 'semua'}`,
     async () => {
-      const res = await pengujiService.getPengujis({ status: 'Aktif', limit: 500 });
+      const res = await pengujiService.getPengujis({ status: 'Aktif', limit: 500, ...(peran ? { peran } : {}) });
       return (res?.data || []) as { id: string; nama: string; kodePenguji: string; laboratoriumId?: string | null; laboratorium?: { namaLaboratorium: string } | null }[];
     },
     [],

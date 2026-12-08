@@ -15,6 +15,7 @@ export interface CurrentUser {
     status: string;
     laboratoriumId?: string | null;
     laboratorium?: { namaLaboratorium: string } | null;
+    peran: string[];
   } | null;
   impersonatedBy: { userId: string; username: string } | null;
 }

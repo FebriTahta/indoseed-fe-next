@@ -18,6 +18,7 @@ import { useQC } from '@/app/hooks/useQC';
 import { useKomoditasOptions, useQcLookups } from '@/app/hooks/useQcReference';
 import { TestMethodRiwayat, TestParameter } from '@/app/types/qc';
 import { parseBatasAcuan } from '@/app/lib/batasAcuan';
+import SearchInput from '@/app/(components)/(content-layout)/shared/SearchInput';
 
 const OPERATOR_LABEL: Record<string, string> = {
   '=': 'samadengan (=)',
@@ -214,20 +215,7 @@ export default function StandarMetodeUjiPage() {
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end mb-4">
                 <div className="md:col-span-3">
                   <label className="text-xs font-semibold text-gray-600 mb-1 block">Pencarian</label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      className="form-control text-sm h-[38px] w-full pr-10"
-                      placeholder="Cari ..."
-                      value={searchInput}
-                      onChange={(e) => setSearchInput(e.target.value)}
-                    />
-                    {loading ? (
-                      <i className="ri-loader-4-line animate-spin absolute right-3 top-2.5 text-primary"></i>
-                    ) : (
-                      <i className="ri-search-line absolute right-3 top-2.5 text-gray-400"></i>
-                    )}
-                  </div>
+                  <SearchInput placeholder="Cari kode atau nama..." value={searchInput} onChange={setSearchInput} loading={loading} />
                 </div>
 
                 <div className="md:col-span-2">

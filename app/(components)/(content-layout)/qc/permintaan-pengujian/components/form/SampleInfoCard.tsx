@@ -7,6 +7,7 @@ export interface SampleInfoValue {
   jumlahSampel: string;
   satuanSampel: string;
   metodeSampling: string;
+  jumlahHariPengujian: string;
   pengambilSampelId: string;
 }
 
@@ -69,6 +70,27 @@ export default function SampleInfoCard({
           value={value.metodeSampling}
           onChange={(v) => onChange({ metodeSampling: v || "" })}
         />
+      </div>
+
+      <div>
+        <label htmlFor="input-jumlah-hari-pengujian" className="block text-xs font-medium text-gray-700 mb-1">
+          Jumlah Hari Pengujian <span className="text-rose-500">*</span>
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="input-jumlah-hari-pengujian"
+            type="number"
+            min={1}
+            step={1}
+            value={value.jumlahHariPengujian}
+            onChange={(e) => onChange({ jumlahHariPengujian: e.target.value })}
+            className="flex-1 min-w-0 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+            placeholder="Contoh: 7"
+          />
+          <span className="w-24 flex items-center justify-center bg-gray-50 border border-gray-200 rounded-lg px-2 text-sm text-gray-600">
+            hari
+          </span>
+        </div>
       </div>
 
       <div>

@@ -4,12 +4,12 @@ import { usePaginatedList } from '@/app/hooks/usePaginatedList';
 import { invalidateQcReference } from '@/app/hooks/useQcReference';
 import { pengujiService } from '@/app/services/pengujiService';
 import { authService } from '@/app/services/authService';
-import { startImpersonation } from '@/app/lib/auth';
+import { getUserPeran, startImpersonation } from '@/app/lib/auth';
 import { getHomePath } from '@/shared/layouts-components/sidebar/nav';
 import { getErrorMessage } from '@/app/lib/format';
 import { AkunPenguji, Penguji, PengujiFilters, PengujiStats } from '@/app/types/penguji';
 
-export const EMPTY_PENGUJI_FILTERS: PengujiFilters = { search: '', status: '', laboratoriumId: '', testMethodId: '' };
+export const EMPTY_PENGUJI_FILTERS: PengujiFilters = { search: '', status: '', laboratoriumId: '', testMethodId: '', peran: '' };
 
 /** State & aksi halaman master Penguji. */
 export function usePengujiPage() {
@@ -65,7 +65,7 @@ export function usePengujiPage() {
     try {
       const { token, user } = (await authService.impersonate(penguji.userId)).data;
       startImpersonation(token);
-      window.location.href = getHomePath(user.roles);
+      window.location.href = getHomePath(user.roles, getUserPeran());
     } catch (err) {
       toast.error(getErrorMessage(err, 'Gagal login sebagai penguji'));
     }

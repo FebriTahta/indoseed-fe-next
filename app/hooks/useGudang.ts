@@ -58,6 +58,7 @@ export function useGudang() {
     { value: 'packing', label: 'Gudang Packing' },
     { value: 'treatment', label: 'Gudang Bahan Treatment' },
     { value: 'umum', label: 'Gudang Umum' },
+    { value: 'karantina', label: 'Gudang Karantina' },
   ];
 
   const statusOptions = [

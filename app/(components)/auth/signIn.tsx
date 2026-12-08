@@ -1,6 +1,6 @@
 "use client"
 import Image from "next/image";
-import { clearSession, getUserRoles } from '@/app/lib/auth';
+import { clearSession, getUserPeran, getUserRoles } from '@/app/lib/auth';
 import { getHomePath } from '@/shared/layouts-components/sidebar/nav';
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,7 +27,7 @@ export default function SignIn() {
     const router = useRouter();
     /** Arahkan ke halaman awal sesuai role (mis. penguji → Pemeriksaan / Pengujian). */
     const RouteChange = () => {
-        router.push(getHomePath(getUserRoles()));
+        router.push(getHomePath(getUserRoles(), getUserPeran()));
     };
 
     const handleLogin = async (e: any) => {

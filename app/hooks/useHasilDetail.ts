@@ -55,9 +55,9 @@ export function useHasilDetail(id: string | null, onChanged?: () => void) {
     }
   };
 
-  const review = (keputusan: 'setujui' | 'revisi', catatan?: string) =>
+  const review = (keputusan: 'setujui' | 'revisi', catatan?: string, tanggalExpired?: string) =>
     run(
-      (id) => pemeriksaanPengujianService.review(id, keputusan, catatan),
+      (id) => pemeriksaanPengujianService.review(id, keputusan, catatan, tanggalExpired),
       keputusan === 'setujui' ? 'Hasil pengujian disetujui' : 'Hasil dikembalikan untuk revisi',
       'Gagal memproses review'
     );

@@ -3,6 +3,8 @@ export interface TokenPayload {
   userId?: string;
   username?: string;
   roles?: (string | { name: string })[];
+  /** Peran penguji saat login (untuk menu). Otorisasi sebenarnya membaca peran terbaru di backend. */
+  peran?: string[];
   /** Ada bila sesi ini hasil "login sebagai" oleh superadmin. */
   impersonatedBy?: { userId: string; username: string };
   exp?: number;
@@ -34,6 +36,9 @@ export const getTokenPayload = (): TokenPayload | null => {
 /** Daftar nama role user yang sedang login. */
 export const getUserRoles = (): string[] =>
   (getTokenPayload()?.roles || []).map((r) => (typeof r === 'string' ? r : r.name)).filter(Boolean);
+
+/** Daftar peran penguji user yang sedang login (kosong bila bukan penguji). */
+export const getUserPeran = (): string[] => getTokenPayload()?.peran || [];
 
 /** Mulai sesi "login sebagai": simpan token superadmin, lalu pakai token user target. */
 export const startImpersonation = (targetToken: string) => {

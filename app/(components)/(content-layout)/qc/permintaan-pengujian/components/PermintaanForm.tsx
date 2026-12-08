@@ -2,6 +2,7 @@
 
 import { buttonClass } from "@/app/(components)/(content-layout)/shared/buttonStyles";
 import React, { useEffect, useMemo, useState } from "react";
+import { PENGUJI_PERAN } from "@/app/lib/roles";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { SaveButton, CancelButton } from "@/app/(components)/(content-layout)/shared/ActionButtons";
@@ -40,7 +41,8 @@ const PermintaanForm = ({ mode = "create", id }: PermintaanFormProps) => {
     "SATUAN_SAMPEL",
     "METODE_SAMPLING",
   ]);
-  const { options: pengambilOptions, loading: loadingPenguji } = usePengujiOptions();
+  // Pengambil sampel adalah penguji yang akan mengerjakan pengujian.
+  const { options: pengambilOptions, loading: loadingPenguji } = usePengujiOptions(true, PENGUJI_PERAN.PENGUJIAN);
 
   const [detail, setDetail] = useState<PermintaanPengujian | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(isEdit);
@@ -52,6 +54,7 @@ const PermintaanForm = ({ mode = "create", id }: PermintaanFormProps) => {
     jumlahSampel: "",
     satuanSampel: "",
     metodeSampling: "",
+    jumlahHariPengujian: "",
     pengambilSampelId: "",
   });
   const [batchId, setBatchId] = useState<string | null>(null);
@@ -111,6 +114,7 @@ const PermintaanForm = ({ mode = "create", id }: PermintaanFormProps) => {
           jumlahSampel: data.jumlahSampel ? String(data.jumlahSampel) : "",
           satuanSampel: data.satuanSampel || "",
           metodeSampling: data.metodeSampling || "",
+          jumlahHariPengujian: data.jumlahHariPengujian ? String(data.jumlahHariPengujian) : "",
           pengambilSampelId: data.pengambilSampelId || "",
         });
         setBatchId(data.batchProduksiId || null);
@@ -160,6 +164,8 @@ const PermintaanForm = ({ mode = "create", id }: PermintaanFormProps) => {
   const validate = () => {
     if (!batchId) return "Pilih batch produksi terlebih dahulu";
     if (!(Number(sample.jumlahSampel) > 0)) return "Jumlah sampel harus lebih dari 0";
+    const hari = Number(sample.jumlahHariPengujian);
+    if (!Number.isInteger(hari) || hari < 1) return "Jumlah hari pengujian harus bilangan bulat lebih dari 0";
     if (!sample.pengambilSampelId) return "Pilih pengambil sampel";
     if (!pemohon || !prioritas || !sample.satuanSampel || !sample.metodeSampling) return "Lengkapi data permintaan";
     if (activeCount === 0) return "Tambahkan minimal 1 parameter uji yang aktif";
@@ -178,6 +184,7 @@ const PermintaanForm = ({ mode = "create", id }: PermintaanFormProps) => {
       jumlahSampel: Number(sample.jumlahSampel),
       satuanSampel: sample.satuanSampel,
       metodeSampling: sample.metodeSampling,
+      jumlahHariPengujian: Number(sample.jumlahHariPengujian),
       pengambilSampelId: sample.pengambilSampelId,
       pemohon,
       prioritas,

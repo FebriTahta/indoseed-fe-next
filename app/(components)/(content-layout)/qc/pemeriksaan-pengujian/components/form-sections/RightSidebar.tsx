@@ -113,7 +113,7 @@ const RightSidebar = ({ state, rekomendasiDefault }: RightSidebarProps) => {
       </QcCard>
 
       <QcCard title="Status & Approval" icon="ri-git-commit-line">
-        <QcTimeline items={data.riwayat || []} pendingSteps={pendingStepsFor(data.status)} />
+        <QcTimeline items={data.riwayat || []} pendingSteps={pendingStepsFor(data.status)} pageSize={5} />
       </QcCard>
 
       <CatatanCard state={state} />

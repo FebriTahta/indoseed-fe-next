@@ -23,6 +23,7 @@ export interface PermintaanPayload {
   jumlahSampel: number;
   satuanSampel: string;
   metodeSampling: string;
+  jumlahHariPengujian: number;
   pengambilSampelId: string;
   pemohon: string;
   prioritas: string;

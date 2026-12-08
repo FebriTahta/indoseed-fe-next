@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import SearchInput from '@/app/(components)/(content-layout)/shared/SearchInput';
 
 interface ManageParametersModalProps {
   isOpen: boolean;
@@ -119,16 +120,7 @@ export default function ManageParametersModal({
           </div>
 
           <div className="p-5 flex flex-col gap-4 max-h-[60vh] overflow-y-auto">
-            <div className="relative">
-              <i className="ri-search-line absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
-              <input
-                type="text"
-                className="form-control pl-9 text-sm"
-                placeholder="Cari parameter berdasarkan kode atau nama..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
+            <SearchInput placeholder="Cari parameter berdasarkan kode atau nama..." value={search} onChange={setSearch} />
 
             {filteredParameters.length === 0 ? (
               <div className="text-center text-gray-400 py-8 text-sm">

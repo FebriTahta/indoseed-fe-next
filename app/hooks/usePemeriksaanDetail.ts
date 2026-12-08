@@ -67,11 +67,12 @@ export function usePemeriksaanDetail(id: string) {
   }, [reload]);
 
   const activeParams = useMemo(() => (data?.parameters || []).filter((p) => p.checked), [data]);
-  // Pelaksanaan pengujian hanya oleh penguji (superadmin melalui "login sebagai" juga ber-role penguji).
-  const { isPenguji } = useCurrentUser();
-  const canInput = isPenguji && data?.status === QC_STATUS.DALAM_PENGUJIAN;
+  // Pelaksanaan pengujian hanya oleh penguji berperan "Pengujian" (superadmin melalui "login sebagai" juga ber-role penguji).
+  const { isPenguji, canUji, pengujiId } = useCurrentUser();
+  const milikSaya = !data?.petugasQcId || !pengujiId || data.petugasQcId === pengujiId;
+  const canInput = canUji && milikSaya && data?.status === QC_STATUS.DALAM_PENGUJIAN;
   const canEditDokumentasi =
-    isPenguji && (data?.status === QC_STATUS.SAMPLING || data?.status === QC_STATUS.DALAM_PENGUJIAN);
+    canUji && milikSaya && (data?.status === QC_STATUS.SAMPLING || data?.status === QC_STATUS.DALAM_PENGUJIAN);
 
   const setParamDraft = (paramId: string, patch: Partial<ParamDraft>) => {
     setDrafts((prev) => ({ ...prev, [paramId]: { ...prev[paramId], ...patch } }));
@@ -159,9 +160,9 @@ export function usePemeriksaanDetail(id: string) {
   const terimaSampel = (payload: TerimaSampelPayload) =>
     run(() => pemeriksaanPengujianService.terimaSampel(data!.id, payload), 'Sampel diterima, pengujian dimulai');
 
-  const review = (keputusan: 'setujui' | 'revisi', catatan?: string) =>
+  const review = (keputusan: 'setujui' | 'revisi', catatan?: string, tanggalExpired?: string) =>
     run(
-      () => pemeriksaanPengujianService.review(data!.id, keputusan, catatan),
+      () => pemeriksaanPengujianService.review(data!.id, keputusan, catatan, tanggalExpired),
       keputusan === 'setujui' ? 'Hasil pengujian disetujui' : 'Hasil dikembalikan untuk revisi'
     );
 
