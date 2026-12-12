@@ -64,6 +64,7 @@ export const MENUITEMS = [
 
   { menutitle: "GUDANG & INVENTORI" },
   { path: "/gudang/manajemen-stok", icon: <i className="bx bx-cube side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Manajemen Stok" },
+  { path: "/gudang/barang-masuk", icon: <i className="bx bx-cube side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Barang Masuk" },
   { path: "/gudang/stok-benih", icon: <i className="bx bx-box side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Stok Benih" },
   { path: "/gudang/stok-packing", icon: <i className="bx bx-package side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Stok Packing" },
   { path: "/gudang/stok-bahan-treatment", icon: <i className="bx bx-water side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Stok Bahan Treatment" },
@@ -71,6 +72,7 @@ export const MENUITEMS = [
   { path: "/gudang/fifo-fefo", icon: <i className="bx bx-sort-up side-menu__icon"></i>, type: "link", active: false, selected: false, title: "FIFO / FEFO" },
   { path: "/gudang/monitoring-expired", icon: <i className="bx bx-calendar-x side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Monitoring Expired" },
   { path: "/gudang/monitoring-kondisi", icon: <i className="bx bx-thermometer side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Monitoring Gudang" },
+  { path: "/gudang/stok-opname", icon: <i className="bx bx-cube side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Stok Opname" },
   { path: "/gudang", icon: <i className="bx bx-building-house side-menu__icon"></i>, type: "link", active: false, selected: false, title: "Gudang" },
 
   { menutitle: "PENJUALAN" },
