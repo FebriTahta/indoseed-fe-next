@@ -4,8 +4,9 @@ import { toast } from "react-toastify";
 import QcCard from "../../../shared/QcCard";
 import QcMiniMap from "../../../shared/QcMiniMap";
 import QcDocumentList, { QcDocumentItem } from "../../../shared/QcDocumentList";
+import { lamaUji } from "../../../shared/qcFlow";
 import { PermintaanPengujian } from "@/app/types/qc";
-import { formatDateTime, formatNumber } from "@/app/lib/format";
+import { formatDate, formatDateTime, formatNumber } from "@/app/lib/format";
 
 interface LeftSidebarProps {
   data: PermintaanPengujian;
@@ -84,6 +85,21 @@ const LeftSidebar = ({ data, onLihatDokumentasi }: LeftSidebarProps) => {
             <span className="text-xs text-gray-400">-</span>
           )}
         </div>
+        <FieldRow label="Tanggal Uji">
+          {data.tanggalMulaiUji ? (
+            <span className="inline-flex items-center gap-1.5">
+              <i className="ri-time-line text-emerald-600"></i> {formatDateTime(data.tanggalMulaiUji)}
+            </span>
+          ) : null}
+        </FieldRow>
+        <FieldRow label="Lama Uji">{lamaUji(data)}</FieldRow>
+        <FieldRow label="Batas Expired">
+          {data.karantina?.tanggalExpired ? (
+            formatDate(data.karantina.tanggalExpired)
+          ) : (
+            <span className="text-gray-400 italic">Menunggu hasil akhir</span>
+          )}
+        </FieldRow>
         <FieldRow label="Petugas QC">{data.petugasQc?.nama}</FieldRow>
         <button
           type="button"

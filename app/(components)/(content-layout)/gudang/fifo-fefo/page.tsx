@@ -18,25 +18,20 @@ const TABS: QcTabItem<TabKey>[] = [
 export default function FifoFefoPage() {
   const [tab, setTab] = useState<TabKey>("prioritas");
   const [metaKey, setMetaKey] = useState(0);
-  const { meta, kategoriOptions } = useFifoMeta(metaKey);
+  const { kategoriOptions } = useFifoMeta(metaKey);
   const gudangOptions = useGudangOptions();
   const { canManageFifo, canApprovePenyimpangan, username } = useCurrentUser();
-  // Tab berada di bawah kartu KPI, tepat di atas daftar (sesuai desain).
-  const tabs = <QcTabs<TabKey> tabs={TABS} active={tab} onChange={setTab} />;
+  // Tab menjadi header kartu utama tiap tab; aksi tab aktif tampil di kanan baris tab.
+  const renderTabs = (action?: React.ReactNode) => <QcTabs<TabKey> tabs={TABS} active={tab} onChange={setTab} embedded action={action} />;
 
   return (
     <>
       <Pageheader currentpage="FIFO / FEFO" activepage="Gudang & Inventory" mainpage="FIFO / FEFO" />
 
       {tab === "prioritas" && (
-        <PrioritasTab meta={meta} kategoriOptions={kategoriOptions} gudangOptions={gudangOptions} canManage={canManageFifo} canApprove={canApprovePenyimpangan} username={username} tabs={tabs} />
+        <PrioritasTab kategoriOptions={kategoriOptions} gudangOptions={gudangOptions} canApprove={canApprovePenyimpangan} username={username} renderTabs={renderTabs} />
       )}
-      {tab === "pengaturan" && (
-        <>
-          {tabs}
-          <PengaturanTab canManage={canManageFifo} onChanged={() => setMetaKey((k) => k + 1)} />
-        </>
-      )}
+      {tab === "pengaturan" && <PengaturanTab canManage={canManageFifo} onChanged={() => setMetaKey((k) => k + 1)} renderTabs={renderTabs} />}
     </>
   );
 }

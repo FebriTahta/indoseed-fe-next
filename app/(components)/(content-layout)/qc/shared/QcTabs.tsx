@@ -11,12 +11,20 @@ interface QcTabsProps<K extends string> {
   tabs: QcTabItem<K>[];
   active: K;
   onChange: (key: K) => void;
+  /** Tampil sebagai header di dalam kartu konten (tanpa kartu sendiri). */
+  embedded?: boolean;
+  /** Aksi di sisi kanan baris tab (mis. tombol utama tab aktif). */
+  action?: React.ReactNode;
 }
 
-export default function QcTabs<K extends string>({ tabs, active, onChange }: QcTabsProps<K>) {
+export default function QcTabs<K extends string>({ tabs, active, onChange, embedded = false, action }: QcTabsProps<K>) {
   return (
-    <div className="mb-4 bg-white rounded-xl px-4 shadow-sm border border-gray-100">
-      <nav className="flex gap-2 overflow-x-auto" aria-label="Tabs">
+    <div
+      className={`flex items-center justify-between gap-3 px-4 ${
+        embedded ? "border-b border-gray-100" : "mb-4 bg-white rounded-xl shadow-sm border border-gray-100"
+      }`}
+    >
+      <nav className="flex gap-2 overflow-x-auto min-w-0" aria-label="Tabs">
         {tabs.map((tab) => (
           <button
             key={tab.key}
@@ -36,6 +44,7 @@ export default function QcTabs<K extends string>({ tabs, active, onChange }: QcT
           </button>
         ))}
       </nav>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }

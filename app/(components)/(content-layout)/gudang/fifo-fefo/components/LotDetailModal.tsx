@@ -3,28 +3,21 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "react-toastify";
-import { buttonClass } from "@/app/(components)/(content-layout)/shared/buttonStyles";
-import { useConfirm } from "@/app/(components)/(content-layout)/shared/ConfirmDialog";
 import { QcInfoList } from "../../../qc/shared/QcCard";
 import QcStatusBadge from "../../../qc/shared/QcStatusBadge";
 import { fifoFefoService } from "@/app/services/fifoFefoService";
-import { LotDetail, LotPrioritas } from "@/app/types/fifoFefo";
+import { LotDetail } from "@/app/types/fifoFefo";
 import { formatDate, getErrorMessage } from "@/app/lib/format";
 import { FifoModal, formatQty, KepatuhanBadge, MetodeBadge, PrioritasBadge, SisaUmurBadge, StatusTransaksiBadge } from "./shared";
 
 interface Props {
   lotId: string | null;
-  canManage: boolean;
   onClose: () => void;
-  onKeluarkan: (lot: LotPrioritas) => void;
-  onEdit: (lot: LotDetail) => void;
-  onDeleted: () => void;
   /** Buka detail transaksi (termasuk approval penyimpangan). */
   onLihatTransaksi: (transaksiId: string) => void;
 }
 
-export default function LotDetailModal({ lotId, canManage, onClose, onKeluarkan, onEdit, onDeleted, onLihatTransaksi }: Props) {
-  const confirm = useConfirm();
+export default function LotDetailModal({ lotId, onClose, onLihatTransaksi }: Props) {
   const [lot, setLot] = useState<LotDetail | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -45,50 +38,11 @@ export default function LotDetailModal({ lotId, canManage, onClose, onKeluarkan,
     };
   }, [lotId]);
 
-  const hapus = async () => {
-    if (!lot) return;
-    const ok = await confirm({
-      title: `Hapus lot ${lot.noLot}?`,
-      message: "Lot yang belum memiliki transaksi barang keluar akan dihapus permanen.",
-      tone: "danger",
-      confirmText: "Ya, Hapus",
-    });
-    if (!ok) return;
-    try {
-      const res = await fifoFefoService.deleteLot(lot.id);
-      toast.success(res.message || "Lot dihapus");
-      onDeleted();
-    } catch (err) {
-      toast.error(getErrorMessage(err, "Gagal menghapus lot"));
-    }
-  };
-
-  const dariQc = lot?.sumber === "Release QC";
-
   return (
     <FifoModal
       open={Boolean(lotId)}
       onClose={onClose}
       title={lot ? `Detail Lot ${lot.noLot}` : "Detail Lot"}
-      footer={
-        lot && (
-          <>
-            {canManage && !dariQc && lot.transaksi.length === 0 && (
-              <button type="button" onClick={hapus} className={buttonClass("danger")}>
-                <i className="ri-delete-bin-line"></i> Hapus
-              </button>
-            )}
-            {canManage && (
-              <button type="button" onClick={() => onEdit(lot)} className={buttonClass("outline")}>
-                <i className="ri-edit-line"></i> Edit
-              </button>
-            )}
-            <button type="button" disabled={Boolean(lot.blokir)} onClick={() => onKeluarkan(lot)} className={buttonClass("primary")}>
-              <i className="ri-logout-box-r-line"></i> Keluarkan
-            </button>
-          </>
-        )
-      }
     >
       {loading || !lot ? (
         <p className="text-sm text-gray-400">Memuat...</p>

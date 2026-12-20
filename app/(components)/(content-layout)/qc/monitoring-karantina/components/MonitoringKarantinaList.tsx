@@ -8,10 +8,11 @@ import FilterRow, { FilterSelectConfig } from "@/app/(components)/(content-layou
 import { ViewIconButton } from "@/app/(components)/(content-layout)/shared/ActionButtons";
 import QcCard from "../../shared/QcCard";
 import QcStatusBadge from "../../shared/QcStatusBadge";
+import QcTabs, { QcTabItem } from "../../shared/QcTabs";
 import StatusDonut from "../../shared/karantina/StatusDonut";
 import BarList from "../../shared/karantina/BarList";
 import AlertList from "../../shared/karantina/AlertList";
-import RiwayatAktivitasCard from "../../shared/karantina/RiwayatAktivitasCard";
+import { RIWAYAT_LIMIT_MAX, RiwayatAktivitasTable } from "../../shared/karantina/RiwayatAktivitasTable";
 import { SumberDataNote } from "../../shared/karantina/KarantinaPageHeader";
 import { karantinaService } from "@/app/services/karantinaService";
 import { usePaginatedList } from "@/app/hooks/usePaginatedList";
@@ -21,6 +22,12 @@ import { KarantinaBenih, KarantinaListParams, MonitoringKarantinaSummary } from 
 import { formatDate, formatNumber } from "@/app/lib/format";
 
 type Option = { value: string; label: string };
+type TabKey = "daftar" | "riwayat";
+
+const TABS: QcTabItem<TabKey>[] = [
+  { key: "daftar", label: "Daftar Batch Karantina", icon: "ri-archive-2-line" },
+  { key: "riwayat", label: "Riwayat Aktivitas Karantina", icon: "ri-history-line" },
+];
 type Filters = Pick<KarantinaListParams, "search" | "status" | "statusPengujian" | "komoditas" | "gudangId">;
 
 const INITIAL_FILTERS: Filters = { search: "", status: "", statusPengujian: "", komoditas: "", gudangId: "" };
@@ -38,6 +45,7 @@ const MonitoringKarantinaList = () => {
   const { meta } = useQcMeta();
   const { options: komoditasOptions } = useKomoditasOptions();
   const [summary, setSummary] = useState<MonitoringKarantinaSummary | null>(null);
+  const [tab, setTab] = useState<TabKey>("daftar");
 
   const list = usePaginatedList<KarantinaBenih, Filters>(
     (params) => karantinaService.getList({ ...params, scope: "monitoring" }),
@@ -131,34 +139,40 @@ const MonitoringKarantinaList = () => {
       <StatsWidgets items={statItems} columns={6} />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        <div className="xl:col-span-9 space-y-4 min-w-0">
-          <QcCard title="Daftar Batch Karantina" icon="ri-archive-2-line" bodyClassName="space-y-3">
-            <SumberDataNote />
-            <FilterRow
-              search={filters.search || ""}
-              onSearchChange={(val) => setFilters({ search: val })}
-              searchPlaceholder="Cari batch, varietas, atau no. pengujian..."
-              selectFilters={filterConfig}
-              onReset={resetFilters}
-            />
-            <DataTable
-              headers={HEADERS}
-              items={items}
-              renderRow={renderRow}
-              currentPage={list.page}
-              pageSize={list.pageSize}
-              totalPages={list.totalPages}
-              totalRecords={list.total}
-              onPageChange={list.setPage}
-              onPageSizeChange={list.setPageSize}
-              headerTextSize="11px"
-              bodyTextSize="11px"
-              isLoading={loading}
-              emptyMessage="Belum ada batch di gudang karantina."
-            />
-          </QcCard>
-
-          <RiwayatAktivitasCard title="Riwayat Aktivitas Karantina" scope="monitoring" />
+        <div className="xl:col-span-9 min-w-0 bg-white rounded-xl shadow-sm border border-gray-100">
+          <QcTabs<TabKey> tabs={TABS} active={tab} onChange={setTab} embedded />
+          {tab === "daftar" && (
+            <div className="p-4 space-y-3">
+              <SumberDataNote />
+              <FilterRow
+                search={filters.search || ""}
+                onSearchChange={(val) => setFilters({ search: val })}
+                searchPlaceholder="Cari batch, varietas, atau no. pengujian..."
+                selectFilters={filterConfig}
+                onReset={resetFilters}
+              />
+              <DataTable
+                headers={HEADERS}
+                items={items}
+                renderRow={renderRow}
+                currentPage={list.page}
+                pageSize={list.pageSize}
+                totalPages={list.totalPages}
+                totalRecords={list.total}
+                onPageChange={list.setPage}
+                onPageSizeChange={list.setPageSize}
+                headerTextSize="11px"
+                bodyTextSize="11px"
+                isLoading={loading}
+                emptyMessage="Belum ada batch di gudang karantina."
+              />
+            </div>
+          )}
+          {tab === "riwayat" && (
+            <div className="p-4">
+              <RiwayatAktivitasTable scope="monitoring" limit={RIWAYAT_LIMIT_MAX} />
+            </div>
+          )}
         </div>
 
         <div className="xl:col-span-3 space-y-4">

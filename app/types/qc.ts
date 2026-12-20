@@ -256,6 +256,8 @@ export interface PermintaanPengujian {
   hasilTidakValid?: boolean;
   /** Hanya pada detail pemeriksaan: lahan asal sampel beserta koordinatnya. */
   lokasiAsal?: LokasiAsal | null;
+  /** Hanya pada detail: lot karantina, batas kedaluwarsa ditetapkan saat hasil disetujui. */
+  karantina?: { status: string; tanggalExpired?: string | null } | null;
 }
 
 export interface LokasiAsal {

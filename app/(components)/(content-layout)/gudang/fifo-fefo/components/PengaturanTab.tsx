@@ -45,6 +45,8 @@ interface Props {
   canManage: boolean;
   /** Dipanggil setelah pengaturan / kategori berubah agar tab lain memuat ulang meta. */
   onChanged: () => void;
+  /** Navigasi tab halaman, dirender sebagai header kartu pengaturan. */
+  renderTabs: (action?: React.ReactNode) => React.ReactNode;
 }
 
 function BarisAturan({ title, desc, children }: { title: string; desc: React.ReactNode; children: React.ReactNode }) {
@@ -57,7 +59,7 @@ function BarisAturan({ title, desc, children }: { title: string; desc: React.Rea
   );
 }
 
-export default function PengaturanTab({ canManage, onChanged }: Props) {
+export default function PengaturanTab({ canManage, onChanged, renderTabs }: Props) {
   const confirm = useConfirm();
   const [setting, setSetting] = useState<FifoFefoSetting | null>(null);
   const [form, setForm] = useState<SettingPayload | null>(null);
@@ -156,34 +158,43 @@ export default function PengaturanTab({ canManage, onChanged }: Props) {
     }
   };
 
-  if (!form) return <p className="text-sm text-gray-400">Memuat pengaturan...</p>;
+  if (!form)
+    return (
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm">
+        {renderTabs()}
+        <p className="p-4 text-sm text-gray-400 mb-0">Memuat pengaturan...</p>
+      </div>
+    );
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <h5 className="font-semibold text-gray-900 mb-0.5">Pengaturan FIFO / FEFO</h5>
-          <p className="text-xs text-gray-600 mb-0">Kelola metode pengeluaran persediaan per kategori barang dan aturan tambahan sesuai SOP perusahaan.</p>
-          {setting?.updatedAt && (
-            <p className="text-[11px] text-gray-400 mb-0 mt-1">
-              Terakhir diubah {formatDateTime(setting.updatedAt)} oleh {setting.diubahOleh || "-"}
-            </p>
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm">
+        {renderTabs()}
+        <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h5 className="font-semibold text-gray-900 mb-0.5">Pengaturan FIFO / FEFO</h5>
+            <p className="text-xs text-gray-600 mb-0">Kelola metode pengeluaran persediaan per kategori barang dan aturan tambahan sesuai SOP perusahaan.</p>
+            {setting?.updatedAt && (
+              <p className="text-[11px] text-gray-400 mb-0 mt-1">
+                Terakhir diubah {formatDateTime(setting.updatedAt)} oleh {setting.diubahOleh || "-"}
+              </p>
+            )}
+          </div>
+          {canManage ? (
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={!dirty || saving} onClick={() => setting && setForm(toPayload(setting))} className={buttonClass("secondary")}>
+                Batalkan
+              </button>
+              <button type="button" disabled={!dirty || saving} onClick={simpan} className={buttonClass("primary")}>
+                {saving ? <i className="ri-loader-4-line animate-spin"></i> : <i className="ri-save-line"></i>} Simpan Pengaturan
+              </button>
+            </div>
+          ) : (
+            <span className="text-xs text-gray-500">
+              <i className="ri-lock-line"></i> Hanya admin yang dapat mengubah pengaturan.
+            </span>
           )}
         </div>
-        {canManage ? (
-          <div className="flex items-center gap-2">
-            <button type="button" disabled={!dirty || saving} onClick={() => setting && setForm(toPayload(setting))} className={buttonClass("secondary")}>
-              Batalkan
-            </button>
-            <button type="button" disabled={!dirty || saving} onClick={simpan} className={buttonClass("primary")}>
-              {saving ? <i className="ri-loader-4-line animate-spin"></i> : <i className="ri-save-line"></i>} Simpan Pengaturan
-            </button>
-          </div>
-        ) : (
-          <span className="text-xs text-gray-500">
-            <i className="ri-lock-line"></i> Hanya admin yang dapat mengubah pengaturan.
-          </span>
-        )}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">

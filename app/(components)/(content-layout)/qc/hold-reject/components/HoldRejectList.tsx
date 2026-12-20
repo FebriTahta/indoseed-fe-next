@@ -11,10 +11,11 @@ import { ViewIconButton } from "@/app/(components)/(content-layout)/shared/Actio
 import QcCard from "../../shared/QcCard";
 import QcStatusBadge from "../../shared/QcStatusBadge";
 import QcReasonModal from "../../shared/QcReasonModal";
+import QcTabs, { QcTabItem } from "../../shared/QcTabs";
 import StatusDonut from "../../shared/karantina/StatusDonut";
 import BarList from "../../shared/karantina/BarList";
 import AlertList from "../../shared/karantina/AlertList";
-import RiwayatAktivitasCard from "../../shared/karantina/RiwayatAktivitasCard";
+import { RIWAYAT_LIMIT_MAX, RiwayatAktivitasTable } from "../../shared/karantina/RiwayatAktivitasTable";
 import { SumberDataNote } from "../../shared/karantina/KarantinaPageHeader";
 import TindakLanjutModal from "./TindakLanjutModal";
 import { karantinaService, TindakLanjutPayload } from "@/app/services/karantinaService";
@@ -31,6 +32,13 @@ type Dialog = { type: "tindak-lanjut" | "selesai" | "retest"; item: KarantinaBen
 
 const INITIAL_FILTERS: Filters = { search: "", status: "", statusTindakLanjut: "", komoditas: "" };
 const HEADERS = ["No. NCR", "Batch/Lot", "Varietas", "Qty", "Lokasi", "Ketidaksesuaian", "Keputusan", "Tindak Lanjut", "PIC", "Target", "Status", "Aksi"];
+
+type TabKey = "daftar" | "riwayat";
+
+const TABS: QcTabItem<TabKey>[] = [
+  { key: "daftar", label: "Daftar Hold / Reject", icon: "ri-error-warning-line" },
+  { key: "riwayat", label: "Riwayat Aktivitas Kasus", icon: "ri-history-line" },
+];
 const KEPUTUSAN_OPTIONS: Option[] = [KARANTINA_STATUS.HOLD, KARANTINA_STATUS.REJECT].map((v) => ({ value: v, label: v }));
 const KATEGORI_BAR = ["bg-emerald-600", "bg-emerald-500", "bg-emerald-400", "bg-emerald-300", "bg-emerald-200", "bg-gray-300"];
 
@@ -52,6 +60,7 @@ const HoldRejectList = () => {
   const [summary, setSummary] = useState<HoldRejectSummary | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [tab, setTab] = useState<TabKey>("daftar");
 
   const list = usePaginatedList<KarantinaBenih, Filters>(
     (params) => karantinaService.getList({ ...params, scope: "hold-reject" }),
@@ -163,34 +172,40 @@ const HoldRejectList = () => {
       <StatsWidgets items={statItems} columns={5} />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        <div className="xl:col-span-9 space-y-4 min-w-0">
-          <QcCard title="Daftar Hold / Reject" icon="ri-error-warning-line" bodyClassName="space-y-3">
-            <SumberDataNote />
-            <FilterRow
-              search={filters.search || ""}
-              onSearchChange={(val) => setFilters({ search: val })}
-              searchPlaceholder="Cari nomor NCR, batch, varietas..."
-              selectFilters={filterConfig}
-              onReset={resetFilters}
-            />
-            <DataTable
-              headers={HEADERS}
-              items={items}
-              renderRow={renderRow}
-              currentPage={list.page}
-              pageSize={list.pageSize}
-              totalPages={list.totalPages}
-              totalRecords={list.total}
-              onPageChange={list.setPage}
-              onPageSizeChange={list.setPageSize}
-              headerTextSize="11px"
-              bodyTextSize="11px"
-              isLoading={loading}
-              emptyMessage="Tidak ada kasus hold / reject."
-            />
-          </QcCard>
-
-          <RiwayatAktivitasCard title="Riwayat Aktivitas Kasus" scope="hold-reject" refreshKey={refreshKey} />
+        <div className="xl:col-span-9 min-w-0 bg-white rounded-xl shadow-sm border border-gray-100">
+          <QcTabs<TabKey> tabs={TABS} active={tab} onChange={setTab} embedded />
+          {tab === "daftar" && (
+            <div className="p-4 space-y-3">
+              <SumberDataNote />
+              <FilterRow
+                search={filters.search || ""}
+                onSearchChange={(val) => setFilters({ search: val })}
+                searchPlaceholder="Cari nomor NCR, batch, varietas..."
+                selectFilters={filterConfig}
+                onReset={resetFilters}
+              />
+              <DataTable
+                headers={HEADERS}
+                items={items}
+                renderRow={renderRow}
+                currentPage={list.page}
+                pageSize={list.pageSize}
+                totalPages={list.totalPages}
+                totalRecords={list.total}
+                onPageChange={list.setPage}
+                onPageSizeChange={list.setPageSize}
+                headerTextSize="11px"
+                bodyTextSize="11px"
+                isLoading={loading}
+                emptyMessage="Tidak ada kasus hold / reject."
+              />
+            </div>
+          )}
+          {tab === "riwayat" && (
+            <div className="p-4">
+              <RiwayatAktivitasTable scope="hold-reject" refreshKey={refreshKey} limit={RIWAYAT_LIMIT_MAX} />
+            </div>
+          )}
         </div>
 
         <div className="xl:col-span-3 space-y-4">

@@ -7,22 +7,18 @@ import StatsWidgets, { StatItem } from "@/app/(components)/(content-layout)/shar
 import FilterRow, { FilterSelectConfig } from "@/app/(components)/(content-layout)/shared/FilterRow";
 import { ViewIconButton } from "@/app/(components)/(content-layout)/shared/ActionButtons";
 import { buttonClass } from "@/app/(components)/(content-layout)/shared/buttonStyles";
-import QcCard from "../../../qc/shared/QcCard";
 import QcStatusBadge from "../../../qc/shared/QcStatusBadge";
 import { fifoFefoService } from "@/app/services/fifoFefoService";
 import { usePaginatedList } from "@/app/hooks/usePaginatedList";
-import { FifoFefoMeta, LotDetail, LotPrioritas, PrioritasParams, RingkasanFifo } from "@/app/types/fifoFefo";
+import { LotPrioritas, PrioritasParams, RingkasanFifo } from "@/app/types/fifoFefo";
 import { formatDate, getErrorMessage } from "@/app/lib/format";
-import BarangKeluarModal from "./BarangKeluarModal";
 import LotDetailModal from "./LotDetailModal";
-import LotFormModal from "./LotFormModal";
 import TransaksiDetailModal from "./TransaksiDetailModal";
 import {
   csvDate,
   downloadCsv,
   formatQty,
   GudangOption,
-  KeluarkanIconButton,
   MetodeBadge,
   MetodeLegend,
   Option,
@@ -41,23 +37,17 @@ const METODE_OPTIONS: Option[] = [
 ];
 
 interface Props {
-  meta: FifoFefoMeta | null;
   kategoriOptions: Option[];
   gudangOptions: GudangOption[];
-  canManage: boolean;
   canApprove: boolean;
   username?: string;
-  /** Navigasi tab halaman, tampil di antara KPI dan daftar. */
-  tabs: React.ReactNode;
+  /** Navigasi tab halaman, dirender sebagai header kartu daftar. */
+  renderTabs: (action?: React.ReactNode) => React.ReactNode;
 }
 
-export default function PrioritasTab({ meta, kategoriOptions, gudangOptions, canManage, canApprove, username, tabs }: Props) {
+export default function PrioritasTab({ kategoriOptions, gudangOptions, canApprove, username, renderTabs }: Props) {
   const [ringkasan, setRingkasan] = useState<RingkasanFifo | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [keluarOpen, setKeluarOpen] = useState(false);
-  const [lotKeluar, setLotKeluar] = useState<LotPrioritas | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [lotEdit, setLotEdit] = useState<LotDetail | null>(null);
   const [transaksiId, setTransaksiId] = useState<string | null>(null);
 
   const list = usePaginatedList<LotPrioritas, Filters>((params) => fifoFefoService.getPrioritas(params), INITIAL);
@@ -109,11 +99,6 @@ export default function PrioritasTab({ meta, kategoriOptions, gudangOptions, can
     }
   };
 
-  const bukaKeluar = (lot: LotPrioritas | null) => {
-    setLotKeluar(lot);
-    setKeluarOpen(true);
-  };
-
   const renderRow = (l: LotPrioritas) => (
     <tr key={l.id} className={`border-b border-defaultborder text-xs ${l.prioritas === null ? "bg-rose-50/30" : "hover:bg-gray-50"}`}>
       <td className="p-3 text-center"><PrioritasBadge lot={l} /></td>
@@ -135,10 +120,7 @@ export default function PrioritasTab({ meta, kategoriOptions, gudangOptions, can
       <td className="p-3"><MetodeBadge metode={l.metode} /></td>
       <td className="p-3"><QcStatusBadge status={l.statusQc} /></td>
       <td className="p-3">
-        <div className="flex items-center gap-1.5">
-          <ViewIconButton onClick={() => setDetailId(l.id)} />
-          <KeluarkanIconButton onClick={() => bukaKeluar(l)} disabled={Boolean(l.blokir)} />
-        </div>
+        <ViewIconButton onClick={() => setDetailId(l.id)} />
       </td>
     </tr>
   );
@@ -160,76 +142,47 @@ export default function PrioritasTab({ meta, kategoriOptions, gudangOptions, can
           </div>
         </div>
       )}
-      {tabs}
-
-
-      <QcCard
-        title="Daftar Prioritas Pengeluaran Stok"
-        icon="ri-stack-line"
-        bodyClassName="space-y-3"
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={exportCsv} className={buttonClass("outline")}>
-              <i className="ri-download-2-line"></i> Export
-            </button>
-            {canManage && (
-              <button type="button" onClick={() => { setLotEdit(null); setFormOpen(true); }} className={buttonClass("secondary")}>
-                <i className="ri-add-line"></i> Tambah Lot
-              </button>
-            )}
-            <button type="button" onClick={() => bukaKeluar(null)} className={buttonClass("primary")}>
-              <i className="ri-logout-box-r-line"></i> Barang Keluar
-            </button>
-          </div>
-        }
-      >
-        <FilterRow
-          search={filters.search}
-          onSearchChange={(val) => setFilters({ search: val })}
-          searchPlaceholder="Cari kode barang, nama barang, atau no. lot..."
-          selectFilters={filterConfig}
-          onReset={resetFilters}
-        />
-        <label className="inline-flex items-center gap-2 text-xs text-gray-600 cursor-pointer -mt-3">
-          <input type="checkbox" checked={filters.termasukTerblokir} onChange={(e) => setFilters({ termasukTerblokir: e.target.checked })} />
-          Tampilkan juga lot terblokir (expired / hold / karantina / reject)
-          {ringkasan && ringkasan.terblokir > 0 && <span className="rounded-full bg-rose-100 px-2 text-rose-700 font-semibold">{ringkasan.terblokir}</span>}
-        </label>
-        <DataTable
-          headers={HEADERS}
-          items={items}
-          renderRow={renderRow}
-          currentPage={list.page}
-          pageSize={list.pageSize}
-          totalPages={list.totalPages}
-          totalRecords={list.total}
-          onPageChange={list.setPage}
-          onPageSizeChange={list.setPageSize}
-          headerTextSize="11px"
-          bodyTextSize="11px"
-          isLoading={loading}
-          emptyMessage="Tidak ada lot persediaan yang sesuai filter."
-        />
-        <MetodeLegend />
-      </QcCard>
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100">
+        {renderTabs(
+          <button type="button" onClick={exportCsv} className={buttonClass("outline")}>
+            <i className="ri-download-2-line"></i> Export
+          </button>
+        )}
+        <div className="p-4 space-y-3">
+          <FilterRow
+            search={filters.search}
+            onSearchChange={(val) => setFilters({ search: val })}
+            searchPlaceholder="Cari kode barang, nama barang, atau no. lot..."
+            selectFilters={filterConfig}
+            onReset={resetFilters}
+          />
+          <label className="inline-flex items-center gap-2 text-xs text-gray-600 cursor-pointer -mt-3">
+            <input type="checkbox" checked={filters.termasukTerblokir} onChange={(e) => setFilters({ termasukTerblokir: e.target.checked })} />
+            Tampilkan juga lot terblokir (expired / hold / karantina / reject)
+            {ringkasan && ringkasan.terblokir > 0 && <span className="rounded-full bg-rose-100 px-2 text-rose-700 font-semibold">{ringkasan.terblokir}</span>}
+          </label>
+          <DataTable
+            headers={HEADERS}
+            items={items}
+            renderRow={renderRow}
+            currentPage={list.page}
+            pageSize={list.pageSize}
+            totalPages={list.totalPages}
+            totalRecords={list.total}
+            onPageChange={list.setPage}
+            onPageSizeChange={list.setPageSize}
+            headerTextSize="11px"
+            bodyTextSize="11px"
+            isLoading={loading}
+            emptyMessage="Tidak ada lot persediaan yang sesuai filter."
+          />
+          <MetodeLegend />
+        </div>
+      </div>
 
       <LotDetailModal
         lotId={detailId}
-        canManage={canManage}
         onClose={() => setDetailId(null)}
-        onKeluarkan={(lot) => {
-          setDetailId(null);
-          bukaKeluar(lot);
-        }}
-        onEdit={(lot) => {
-          setDetailId(null);
-          setLotEdit(lot);
-          setFormOpen(true);
-        }}
-        onDeleted={() => {
-          setDetailId(null);
-          refreshAll();
-        }}
         onLihatTransaksi={setTransaksiId}
       />
 
@@ -239,29 +192,6 @@ export default function PrioritasTab({ meta, kategoriOptions, gudangOptions, can
         username={username}
         onClose={() => setTransaksiId(null)}
         onChanged={refreshAll}
-      />
-
-      <BarangKeluarModal
-        open={keluarOpen}
-        lotAwal={lotKeluar}
-        setting={meta?.setting ?? ringkasan?.setting}
-        onClose={() => setKeluarOpen(false)}
-        onSaved={() => {
-          setKeluarOpen(false);
-          refreshAll();
-        }}
-      />
-
-      <LotFormModal
-        open={formOpen}
-        lot={lotEdit}
-        meta={meta}
-        gudangOptions={gudangOptions}
-        onClose={() => setFormOpen(false)}
-        onSaved={() => {
-          setFormOpen(false);
-          refreshAll();
-        }}
       />
     </div>
   );
