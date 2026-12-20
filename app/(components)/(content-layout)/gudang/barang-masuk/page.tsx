@@ -1,14 +1,18 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 import useTerimaBarang from '@/app/hooks/useTerimaBarang';
+import { barangMasukService } from '@/app/services/terimaBarangService';
 import KomposisiStokDonut from './component/KomposisiStokDonut';
 import RingkasanStatusWidget from './component/RingkasanStatusWidget';
 import ManajemenStokDetailModal from './component/ManajemenStokDetailModal';
 import KartuStokModal from './component/KartuStokModal';
 import LaporanStokModal from './component/LaporanStokModal';
 import { ManajemenStokTab, StokBenihBersihItem } from '@/app/types/manajemenStok';
-import MenungguPenerimaan from './component/MenungguPenerimaan'
+import MenungguPenerimaan from './component/MenungguPenerimaan';
+import RiwayatPenerimaan from './component/RiwayatPenerimaan';
 import TerimaBarangModal from './component/TerimaBarangModal';
 
 const tabs = [
@@ -68,6 +72,23 @@ export default function TerimaBarangPage() {
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
   const [activeTabLv1, setactiveTabLv1] = useState("menunggu");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [bmStats, setBmStats] = useState({
+    menungguPenerimaan: 0,
+    penerimaanHariIni: 0,
+    parsial: 0,
+    menungguQc: 0,
+    selesaiBulanIni: 0,
+  });
+
+  useEffect(() => {
+    barangMasukService
+      .getStats()
+      .then((res) => {
+        if (res?.data) setBmStats(res.data);
+      })
+      .catch(() => {});
+  }, [refreshKey]);
 
   const renderStatusBadge = (status: string) => {
     switch (status) {
@@ -131,6 +152,7 @@ export default function TerimaBarangPage() {
 
   return (
     <div className="space-y-5 pb-12 text-xs">
+      <ToastContainer position="top-right" autoClose={3000} />
       {/* Breadcrumb & Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
         <div>
@@ -164,7 +186,7 @@ export default function TerimaBarangPage() {
           <div>
             <span className="text-[11px] text-gray-500 font-medium block">Menunggu Penerimaan</span>
             <span className="text-xl font-extrabold text-gray-900 leading-tight">
-              {stats.totalSkuAktif} <span className="text-xs font-semibold text-gray-500">Dokumen</span>
+              {bmStats.menungguPenerimaan} <span className="text-xs font-semibold text-gray-500">Dokumen</span>
             </span>
           </div>
         </div>
@@ -177,7 +199,7 @@ export default function TerimaBarangPage() {
           <div>
             <span className="text-[11px] text-gray-500 font-medium block">Penerimaan Hari ini</span>
             <span className="text-xl font-extrabold text-gray-900 leading-tight">
-              {stats.totalLotBenihBersih} <span className="text-xs font-semibold text-gray-500">Dokumen</span>
+              {bmStats.penerimaanHariIni} <span className="text-xs font-semibold text-gray-500">Dokumen</span>
             </span>
           </div>
         </div>
@@ -190,7 +212,7 @@ export default function TerimaBarangPage() {
           <div>
             <span className="text-[11px] text-gray-500 font-medium block">Parsial</span>
             <span className="text-xl font-extrabold text-gray-900 leading-tight">
-              {stats.stokMinimum} <span className="text-xs font-semibold text-gray-500">Dokumen</span>
+              {bmStats.parsial} <span className="text-xs font-semibold text-gray-500">Dokumen</span>
             </span>
           </div>
         </div>
@@ -203,7 +225,7 @@ export default function TerimaBarangPage() {
           <div>
             <span className="text-[11px] text-gray-500 font-medium block">Menunggu QC</span>
             <span className="text-xl font-extrabold text-gray-900 leading-tight">
-              {stats.stokDitahan} <span className="text-xs font-semibold text-gray-500">Dokumen</span>
+              {bmStats.menungguQc} <span className="text-xs font-semibold text-gray-500">Dokumen</span>
             </span>
           </div>
         </div>
@@ -216,7 +238,7 @@ export default function TerimaBarangPage() {
           <div>
             <span className="text-[11px] text-gray-500 font-medium block">Selesai Bulan ini</span>
             <span className="text-xl font-extrabold text-gray-900 leading-tight">
-              {stats.stokDitahan} <span className="text-xs font-semibold text-gray-500">Dokumen</span>
+              {bmStats.selesaiBulanIni} <span className="text-xs font-semibold text-gray-500">Dokumen</span>
             </span>
           </div>
         </div>
@@ -230,7 +252,7 @@ export default function TerimaBarangPage() {
         {/* Header Tab */}
         <div className="flex items-center border-b border-gray-200">
           {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
+            const isActive = activeTabLv1 === tab.id;
 
             return (
               <button
@@ -252,10 +274,12 @@ export default function TerimaBarangPage() {
         {/* Konten Tab */}
         <div className="py-4">
           {activeTabLv1 === "menunggu" ? (
-            <MenungguPenerimaan 
-              onModalTerimaBarang={setIsTerimaBarangModalOpen} />
+            <MenungguPenerimaan
+              refreshKey={refreshKey}
+              onModalTerimaBarang={setIsTerimaBarangModalOpen}
+            />
           ) : (
-            <div> Undermaintance </div>
+            <RiwayatPenerimaan refreshKey={refreshKey} />
           )}
         </div>
       </div>
@@ -286,6 +310,7 @@ export default function TerimaBarangPage() {
       <TerimaBarangModal
         isOpen={isTerimaBarangModalOpen}
         onClose={() => setIsTerimaBarangModalOpen(false)}
+        onSuccess={() => setRefreshKey((k) => k + 1)}
       />
 
     </div>

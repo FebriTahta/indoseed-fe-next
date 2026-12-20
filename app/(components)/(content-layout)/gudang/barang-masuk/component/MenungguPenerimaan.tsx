@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { barangMasukService } from "@/app/services/terimaBarangService";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -263,16 +264,67 @@ function FilterSelect({ label, value, onChange, options }) {
   );
 }
 
-export default function DaftarBarangMasukPage({onModalTerimaBarang}) {
+export default function DaftarBarangMasukPage({
+  onModalTerimaBarang,
+  refreshKey = 0,
+}: {
+  onModalTerimaBarang: (open: boolean) => void;
+  refreshKey?: number;
+}) {
   const [activeTab, setActiveTab] = useState("Semua");
   const [search, setSearch] = useState("");
   const [kategoriFilter, setKategoriFilter] = useState("Semua Kategori");
   const [sumberFilter, setSumberFilter] = useState("Semua Sumber");
   const [statusFilter, setStatusFilter] = useState("Semua Status");
   const [lokasiFilter, setLokasiFilter] = useState("Semua Lokasi");
+  const [dbRows, setDbRows] = useState<typeof INITIAL_DATA>([]);
+
+  useEffect(() => {
+    barangMasukService
+      .getList({ pageSize: 50 })
+      .then((res) => {
+        const list = res?.data || [];
+        const mapped = list.map((b: any) => ({
+          noBm: b.noBm,
+          tanggal: new Date(b.tanggal).toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+          }),
+          sumber: b.sumber,
+          sumberType:
+            b.sumber === "Hasil Produksi"
+              ? "produksi"
+              : b.sumber?.includes("Pembelian")
+              ? "pembelian"
+              : b.sumber === "Hasil Packing"
+              ? "packing"
+              : b.sumber === "Retur Penjualan"
+              ? "retur"
+              : b.sumber === "Transfer Antargudang"
+              ? "transfer"
+              : "umum",
+          kategori: b.kategori,
+          barang: b.namaBarang || b.varietas || b.noReferensi,
+          batch: b.kodeBatch || b.noReferensi,
+          qtyDikirim: `${Number(b.qtyDikirim || 0).toLocaleString("id-ID")} ${b.satuan || "kg"}`,
+          qtyDiterima: `${Number(b.qtyDiterima || 0).toLocaleString("id-ID")} ${b.satuan || "kg"}`,
+          statusMutu: b.statusQc === "Released" || b.statusQc === "Lulus" ? "Lulus" : b.statusQc || "-",
+          lokasi: b.kodeRak ? `${b.namaGudang} (${b.kodeRak})` : b.namaGudang,
+          statusPenerimaan: b.statusPenerimaan,
+        }));
+        setDbRows(mapped);
+      })
+      .catch(() => {});
+  }, [refreshKey]);
+
+  const combinedRows = useMemo(() => {
+    if (dbRows.length > 0) return [...dbRows, ...INITIAL_DATA];
+    return INITIAL_DATA;
+  }, [dbRows]);
 
   const filteredData = useMemo(() => {
-    return INITIAL_DATA.filter((row) => {
+    return combinedRows.filter((row) => {
       const matchTab = activeTab === "Semua" || row.kategori === activeTab;
       const matchKategori =
         kategoriFilter === "Semua Kategori" || row.kategori === kategoriFilter;
@@ -299,7 +351,7 @@ export default function DaftarBarangMasukPage({onModalTerimaBarang}) {
         matchSearch
       );
     });
-  }, [activeTab, kategoriFilter, sumberFilter, statusFilter, lokasiFilter, search]);
+  }, [combinedRows, activeTab, kategoriFilter, sumberFilter, statusFilter, lokasiFilter, search]);
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 text-slate-800">
@@ -511,55 +563,6 @@ export default function DaftarBarangMasukPage({onModalTerimaBarang}) {
                       </td>
                     </tr>
                   )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Card 2: Riwayat Penerimaan Terbaru */}
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex items-center gap-2">
-              <Clock className="h-5 w-5 text-green-700" />
-              <h2 className="text-base font-semibold text-slate-800">
-                Riwayat Penerimaan Terbaru
-              </h2>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="bg-green-50/70 text-slate-700">
-                    <th className="rounded-l-md px-3 py-2.5 font-semibold">Waktu</th>
-                    <th className="px-3 py-2.5 font-semibold">No. BM</th>
-                    <th className="px-3 py-2.5 font-semibold">Aktivitas</th>
-                    <th className="px-3 py-2.5 font-semibold">Keterangan</th>
-                    <th className="rounded-r-md px-3 py-2.5 font-semibold">PIC / User</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {RECENT_HISTORY.map((item, idx) => {
-                    const IconComp = item.icon;
-                    return (
-                      <tr key={idx} className="hover:bg-slate-50/80">
-                        <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
-                          {item.waktu}
-                        </td>
-                        <td className="px-3 py-2.5 font-semibold text-slate-800 whitespace-nowrap">
-                          {item.noBm}
-                        </td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-                            <IconComp className={`h-4 w-4 ${item.iconColor}`} />
-                            {item.aktivitas}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 text-slate-700">{item.keterangan}</td>
-                        <td className="px-3 py-2.5 text-slate-700 whitespace-nowrap">
-                          {item.pic}
-                        </td>
-                      </tr>
-                    );
-                  })}
                 </tbody>
               </table>
             </div>

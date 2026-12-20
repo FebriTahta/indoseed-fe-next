@@ -1,6 +1,9 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ToastContainer, toast } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,101 +19,37 @@ import {
   Pencil,
   Save,
   Search,
+  ShieldCheck,
+  UserCheck,
   Users,
-} from "lucide-react";
+} from 'lucide-react';
+import stokOpnameService from '@/app/services/stokOpnameService';
+import {
+  LotCandidate,
+  OpnameGudangOption,
+  OpnamePeranOption,
+  OpnamePersonelOption,
+  OpnameRakOption,
+} from '@/app/types/stokOpname';
 
 const STEPS = [
-  { id: 1, label: "Informasi Opname" },
-  { id: 2, label: "Ruang Lingkup" },
-  { id: 3, label: "Petugas Opname" },
-  { id: 4, label: "Konfirmasi" },
+  { id: 1, label: 'Informasi Opname' },
+  { id: 2, label: 'Ruang Lingkup (Rak)' },
+  { id: 3, label: 'Petugas & Pengawas' },
+  { id: 4, label: 'Konfirmasi' },
 ];
 
-const INITIAL_ITEMS = [
-  {
-    id: 1,
-    kode: "BN-ML-001",
-    nama: "Benih Melon F1",
-    varietas: "Melon F1",
-    lot: "MLN-2611-001",
-    kategori: "Benih",
-    lokasi: "A-01-01",
-    stokSistem: 12500,
-    satuan: "kg",
-    status: "Released",
-  },
-  {
-    id: 2,
-    kode: "BN-SM-002",
-    nama: "Benih Semangka F1",
-    varietas: "Semangka F1",
-    lot: "SMK-2610-005",
-    kategori: "Benih",
-    lokasi: "A-01-02",
-    stokSistem: 8000,
-    satuan: "kg",
-    status: "Karantina",
-  },
-  {
-    id: 3,
-    kode: "BN-CB-003",
-    nama: "Benih Cabai F1",
-    varietas: "Cabai F1",
-    lot: "CBI-2610-008",
-    kategori: "Benih",
-    lokasi: "A-02-01",
-    stokSistem: 5250,
-    satuan: "kg",
-    status: "Released",
-  },
-  {
-    id: 4,
-    kode: "BN-MT-004",
-    nama: "Benih Mentimun F1",
-    varietas: "Mentimun F1",
-    lot: "MTM-2611-003",
-    kategori: "Benih",
-    lokasi: "A-02-02",
-    stokSistem: 10750,
-    satuan: "kg",
-    status: "Released",
-  },
-  {
-    id: 5,
-    kode: "BN-TM-005",
-    nama: "Benih Tomat F1",
-    varietas: "Tomat F1",
-    lot: "TMT-2609-007",
-    kategori: "Benih",
-    lokasi: "A-03-01",
-    stokSistem: 7500,
-    satuan: "kg",
-    status: "Hold",
-  },
-  {
-    id: 6,
-    kode: "BN-JG-006",
-    nama: "Benih Jagung Manis",
-    varietas: "Jagung Manis",
-    lot: "JGM-2610-002",
-    kategori: "Benih",
-    lokasi: "A-03-02",
-    stokSistem: 15000,
-    satuan: "kg",
-    status: "Released",
-  },
-];
-
-function ItemStatusBadge({ status }) {
-  const map = {
-    Released: "bg-green-100 text-green-700",
-    Karantina: "bg-amber-100 text-amber-700",
-    Hold: "bg-red-100 text-red-700",
+function ItemStatusBadge({ status }: { status: string }) {
+  const map: Record<string, string> = {
+    Released: 'bg-emerald-100 text-emerald-700',
+    Karantina: 'bg-amber-100 text-amber-700',
+    Hold: 'bg-rose-100 text-rose-700',
+    Reject: 'bg-rose-100 text-rose-700',
   };
   return (
     <span
       className={`inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-medium ${
-        map[status] || "bg-gray-100 text-gray-700"
+        map[status] || 'bg-gray-100 text-gray-700'
       }`}
     >
       {status}
@@ -118,66 +57,291 @@ function ItemStatusBadge({ status }) {
   );
 }
 
-export default function TambahStockOpnamePage({ onBack = () => {} }) {
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+};
+
+const nowCutOffStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(
+    2,
+    '0'
+  )}`;
+};
+
+export default function TambahStockOpnamePage() {
+  const router = useRouter();
   const [step, setStep] = useState(1);
+  const [loadingOptions, setLoadingOptions] = useState(true);
+  const [loadingLots, setLoadingLots] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Master Options
+  const [gudangs, setGudangs] = useState<OpnameGudangOption[]>([]);
+  const [raks, setRaks] = useState<OpnameRakOption[]>([]);
+  const [perans, setPerans] = useState<OpnamePeranOption[]>([]);
+  const [personels, setPersonels] = useState<OpnamePersonelOption[]>([]);
 
   // Step 1: Informasi Opname
-  const [noOpname] = useState("SO-2611-007");
-  const [jenisOpname, setJenisOpname] = useState("Berkala (Bulanan)");
-  const [tanggalPelaksanaan, setTanggalPelaksanaan] = useState("27/11/2026");
-  const [gudang, setGudang] = useState("Gudang Benih A");
-  const [kategoriBarang, setKategoriBarang] = useState("Semua Kategori");
-  const [ruangLokasi, setRuangLokasi] = useState("");
-  const [metodeHitung, setMetodeHitung] = useState(
-    "Blind Count (Tanpa melihat stok sistem)"
-  );
-  const [adjustments, setAdjustments] = useState({});
-  const [cutOff, setCutOff] = useState("26/11/2026 23:59");
+  const [noOpname, setNoOpname] = useState('SO-2612-001');
+  const [jenisOpname, setJenisOpname] = useState('Berkala (Bulanan)');
+  const [tanggalPelaksanaan, setTanggalPelaksanaan] = useState(todayStr());
+  const [gudangId, setGudangId] = useState('');
+  const [rakId, setRakId] = useState('');
+  const [kategoriBarang, setKategoriBarang] = useState('Semua Kategori');
+  const [metodeHitung, setMetodeHitung] = useState('Blind Count (Tanpa melihat stok sistem)');
+  const [cutOff, setCutOff] = useState(nowCutOffStr());
   const [keterangan, setKeterangan] = useState(
-    "Pelaksanaan stock opname rutin bulanan untuk verifikasi kesesuaian stok fisik dan sistem."
+    'Pelaksanaan stock opname per rak untuk verifikasi kesesuaian stok fisik dan sistem.'
   );
 
-  // Step 2: Ruang Lingkup
-  const [scopeKategori, setScopeKategori] = useState("Benih");
-  const [ruangArea, setRuangArea] = useState("Ruang Penyimpanan Benih");
-  const [rakLokasi, setRakLokasi] = useState("Semua Rak");
-  const [metodePilihItem, setMetodePilihItem] = useState("Berdasarkan stok aktif");
-  const [rentangData, setRentangData] = useState("Semua lot aktif");
-  const [itemSearch, setItemSearch] = useState("");
-  const [itemStatusFilter, setItemStatusFilter] = useState("Semua Status");
-  const [itemKatFilter, setItemKatFilter] = useState("Semua Kategori");
-  const [selectedIds, setSelectedIds] = useState(INITIAL_ITEMS.map((i) => i.id));
+  // Step 2: Ruang Lingkup (Per Rak)
+  const [metodePilihItem, setMetodePilihItem] = useState('Berdasarkan stok aktif');
+  const [rentangData, setRentangData] = useState('Semua lot aktif');
+  const [includeGudangLots, setIncludeGudangLots] = useState(false);
+  const [itemSearch, setItemSearch] = useState('');
+  const [itemStatusFilter, setItemStatusFilter] = useState('Semua Status');
+  const [lotCandidates, setLotCandidates] = useState<LotCandidate[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [fisikInputs, setFisikInputs] = useState<Record<string, string>>({});
 
-  // Step 3: Petugas Opname
-  const [penanggungJawab, setPenanggungJawab] = useState("Kepala Gudang");
-  const [supervisor, setSupervisor] = useState("Supervisor Gudang");
-  const [ketuaTim, setKetuaTim] = useState("Rina Wulandari");
-  const [perwakilanQc, setPerwakilanQc] = useState("QC Benih");
-  const [hitung1, setHitung1] = useState("Andi Saputra");
-  const [hitung2, setHitung2] = useState("Budi Pratama");
-  const [observer, setObserver] = useState("");
-  const [jamMulai, setJamMulai] = useState("08:00");
-  const [jamSelesai, setJamSelesai] = useState("16:00");
+  // Step 3: Petugas & Pengawas Opname (Filter Peran Terlebih Dahulu)
+  const [pengawasPeranFilter, setPengawasPeranFilter] = useState<string>('ALL');
+  const [pengawasId, setPengawasId] = useState<string>('');
 
+  const [pjPeranFilter, setPjPeranFilter] = useState<string>('ALL');
+  const [penanggungJawabId, setPenanggungJawabId] = useState<string>('');
+
+  const [ketuaPeranFilter, setKetuaPeranFilter] = useState<string>('ALL');
+  const [ketuaTimId, setKetuaTimId] = useState<string>('');
+
+  const [qcPeranFilter, setQcPeranFilter] = useState<string>('ALL');
+  const [perwakilanQcId, setPerwakilanQcId] = useState<string>('');
+
+  const [hitungPeranFilter, setHitungPeranFilter] = useState<string>('ALL');
+  const [petugasHitung1Id, setPetugasHitung1Id] = useState<string>('');
+  const [petugasHitung2Id, setPetugasHitung2Id] = useState<string>('');
+
+  const [observerPeranFilter, setObserverPeranFilter] = useState<string>('ALL');
+  const [observerId, setObserverId] = useState<string>('');
+
+  const [jamMulai, setJamMulai] = useState('08:00');
+  const [jamSelesai, setJamSelesai] = useState('16:00');
+
+  // Helper to filter personels by peran
+  const filterPersonelsByPeran = useCallback(
+    (peranIdOrAll: string) => {
+      if (!peranIdOrAll || peranIdOrAll === 'ALL') return personels;
+      const targetPeran = perans.find((p) => p.id === peranIdOrAll);
+      return personels.filter(
+        (pj) =>
+          pj.peranId === peranIdOrAll ||
+          (targetPeran && pj.peran?.toLowerCase() === targetPeran.namaPeran.toLowerCase())
+      );
+    },
+    [personels, perans]
+  );
+
+  const pengawasOptions = useMemo(
+    () => filterPersonelsByPeran(pengawasPeranFilter),
+    [filterPersonelsByPeran, pengawasPeranFilter]
+  );
+  const pjOptions = useMemo(
+    () => filterPersonelsByPeran(pjPeranFilter),
+    [filterPersonelsByPeran, pjPeranFilter]
+  );
+  const ketuaOptions = useMemo(
+    () => filterPersonelsByPeran(ketuaPeranFilter),
+    [filterPersonelsByPeran, ketuaPeranFilter]
+  );
+  const qcOptions = useMemo(
+    () => filterPersonelsByPeran(qcPeranFilter),
+    [filterPersonelsByPeran, qcPeranFilter]
+  );
+  const hitungOptions = useMemo(
+    () => filterPersonelsByPeran(hitungPeranFilter),
+    [filterPersonelsByPeran, hitungPeranFilter]
+  );
+  const observerOptions = useMemo(
+    () => filterPersonelsByPeran(observerPeranFilter),
+    [filterPersonelsByPeran, observerPeranFilter]
+  );
+
+  // Load initial options & next kode
+  useEffect(() => {
+    let mounted = true;
+    const init = async () => {
+      setLoadingOptions(true);
+      try {
+        const [optRes, kodeRes] = await Promise.all([
+          stokOpnameService.getOptions(),
+          stokOpnameService.getNextKode(),
+        ]);
+        if (!mounted) return;
+
+        if (kodeRes?.data?.noOpname) {
+          setNoOpname(kodeRes.data.noOpname);
+        }
+
+        const opt = optRes.data;
+        setGudangs(opt.gudangs || []);
+        setRaks(opt.raks || []);
+        setPerans(opt.perans || []);
+        setPersonels(opt.personels || []);
+
+        // Default select first warehouse with active racks
+        const rakList = opt.raks || [];
+        const gudangList = opt.gudangs || [];
+        const firstGudangWithRak =
+          gudangList.find((g) => rakList.some((r) => r.gudangId === g.id)) || gudangList[0];
+
+        if (firstGudangWithRak) {
+          setGudangId(firstGudangWithRak.id);
+          const firstRak = rakList.find((r) => r.gudangId === firstGudangWithRak.id);
+          if (firstRak) {
+            setRakId(firstRak.id);
+          }
+        }
+
+        // Smart defaults for roles & personnel
+        const peranList = opt.perans || [];
+        const pjList = opt.personels || [];
+
+        const peranPengawas =
+          peranList.find((p) => p.namaPeran.toLowerCase().includes('pengawas')) ||
+          peranList.find((p) => p.namaPeran.toLowerCase().includes('penanggung jawab')) ||
+          peranList[0];
+
+        if (peranPengawas) {
+          setPengawasPeranFilter(peranPengawas.id);
+          const matchPj = pjList.find(
+            (pj) =>
+              pj.peranId === peranPengawas.id ||
+              pj.peran?.toLowerCase() === peranPengawas.namaPeran.toLowerCase()
+          );
+          if (matchPj) setPengawasId(matchPj.id);
+        } else if (pjList[0]) {
+          setPengawasId(pjList[0].id);
+        }
+
+        const kpPeran = peranList.find((p) => p.namaPeran.toLowerCase().includes('kepala'));
+        if (kpPeran) {
+          setPjPeranFilter(kpPeran.id);
+          const matchKp = pjList.find((pj) => pj.peranId === kpPeran.id);
+          if (matchKp) setPenanggungJawabId(matchKp.id);
+        } else if (pjList[0]) {
+          setPenanggungJawabId(pjList[0].id);
+        }
+
+        const qcPeran = peranList.find((p) => p.namaPeran.toLowerCase().includes('qc'));
+        if (qcPeran) {
+          setQcPeranFilter(qcPeran.id);
+          const matchQc = pjList.find((pj) => pj.peranId === qcPeran.id);
+          if (matchQc) setPerwakilanQcId(matchQc.id);
+        }
+
+        if (pjList[0]) setKetuaTimId(pjList[0].id);
+        if (pjList[1]) setPetugasHitung1Id(pjList[1].id);
+        if (pjList[2]) setPetugasHitung2Id(pjList[2].id);
+      } catch (err: any) {
+        console.error('Error initializing opname options:', err);
+        toast.error('Gagal memuat master Gudang, Rak, dan Peran');
+      } finally {
+        if (mounted) setLoadingOptions(false);
+      }
+    };
+    init();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Raks filtered by selected Gudang
+  const raksInSelectedGudang = useMemo(() => {
+    if (!gudangId) return raks;
+    return raks.filter((r) => r.gudangId === gudangId);
+  }, [raks, gudangId]);
+
+  const selectedGudang = useMemo(
+    () => gudangs.find((g) => g.id === gudangId) || null,
+    [gudangs, gudangId]
+  );
+
+  const selectedRak = useMemo(
+    () => raks.find((r) => r.id === rakId) || null,
+    [raks, rakId]
+  );
+
+  // When gudangId changes, make sure rakId belongs to that gudang
+  const handleGudangChange = (newGudangId: string) => {
+    setGudangId(newGudangId);
+    const matchingRaks = raks.filter((r) => r.gudangId === newGudangId);
+    setRakId(matchingRaks[0]?.id || '');
+  };
+
+  // Load lot candidates whenever gudangId / rakId / kategori / rentangData / includeGudangLots changes
+  useEffect(() => {
+    if (!gudangId || !rakId) {
+      setLotCandidates([]);
+      setSelectedIds([]);
+      return;
+    }
+    let mounted = true;
+    const fetchLots = async () => {
+      setLoadingLots(true);
+      try {
+        const res = await stokOpnameService.getLotCandidates({
+          gudangId,
+          rakId,
+          kategori: kategoriBarang,
+          rentangData,
+          includeGudangLots,
+        });
+        if (!mounted) return;
+        const lots = res.data || [];
+        setLotCandidates(lots);
+        setSelectedIds(lots.map((l) => l.id));
+      } catch (err) {
+        console.error('Failed to fetch lot candidates for rak:', err);
+      } finally {
+        if (mounted) setLoadingLots(false);
+      }
+    };
+    fetchLots();
+    return () => {
+      mounted = false;
+    };
+  }, [gudangId, rakId, kategoriBarang, rentangData, includeGudangLots]);
+
+  // Filtered lots in Step 2 table
   const filteredItems = useMemo(() => {
-    return INITIAL_ITEMS.filter((item) => {
+    return lotCandidates.filter((item) => {
       const q = itemSearch.trim().toLowerCase();
       const matchQ =
         !q ||
-        item.varietas.toLowerCase().includes(q) ||
-        item.lot.toLowerCase().includes(q) ||
-        item.lokasi.toLowerCase().includes(q);
+        item.namaBarang.toLowerCase().includes(q) ||
+        (item.varietas || '').toLowerCase().includes(q) ||
+        item.noLot.toLowerCase().includes(q) ||
+        item.kodeBarang.toLowerCase().includes(q) ||
+        (item.kodeRak || '').toLowerCase().includes(q);
       const matchStatus =
-        itemStatusFilter === "Semua Status" || item.status === itemStatusFilter;
-      const matchKat =
-        itemKatFilter === "Semua Kategori" || item.kategori === itemKatFilter;
-      return matchQ && matchStatus && matchKat;
+        itemStatusFilter === 'Semua Status' || item.statusQc === itemStatusFilter;
+      return matchQ && matchStatus;
     });
-  }, [itemSearch, itemStatusFilter, itemKatFilter]);
+  }, [lotCandidates, itemSearch, itemStatusFilter]);
+
+  const selectedItemsList = useMemo(
+    () => lotCandidates.filter((l) => selectedIds.includes(l.id)),
+    [lotCandidates, selectedIds]
+  );
 
   const allSelected =
-    filteredItems.length > 0 &&
-    filteredItems.every((item) => selectedIds.includes(item.id));
+    filteredItems.length > 0 && filteredItems.every((item) => selectedIds.includes(item.id));
 
   const toggleAll = () => {
     if (allSelected) {
@@ -187,51 +351,188 @@ export default function TambahStockOpnamePage({ onBack = () => {} }) {
     }
   };
 
-  const toggleItem = (id) => {
+  const toggleItem = (id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
   };
 
-  const handleSubmit = () => {
-    alert(`Stock Opname ${noOpname} berhasil dibuat!`);
-    onBack();
-  };
+  const isBlindCount = metodeHitung.toLowerCase().includes('blind');
 
-  const handleAdjustmentChange = (id, value) => {
-    setAdjustments((prev) => ({ ...prev, [id]: value }));
-  };
-
-  const parseAngka = (val) => {
-    if (!val) return 0;
-    // Mengubah format angka Indonesia (koma sebagai desimal) ke float JS
-    const normalized = String(val).replace(/\./g, "").replace(",", ".");
-    const num = parseFloat(normalized);
-    return Number.isNaN(num) ? 0 : num;
-  };
-
-  const formatAngka = (num) => {
-    return num.toLocaleString("id-ID", {
+  const formatAngka = (num: number) =>
+    num.toLocaleString('id-ID', {
       minimumFractionDigits: 0,
       maximumFractionDigits: 3,
     });
+
+  const getPersonelObj = (id: string) => personels.find((p) => p.id === id) || null;
+  const getPeranObj = (id: string) => perans.find((p) => p.id === id) || null;
+
+  const validateBeforeNext = (currentStep: number): boolean => {
+    if (currentStep === 1) {
+      if (!gudangId) {
+        toast.warning('Silakan pilih Gudang terlebih dahulu');
+        return false;
+      }
+      if (!rakId) {
+        toast.warning('Silakan pilih Rak pada gudang tersebut untuk dilakukan stock opname per rak');
+        return false;
+      }
+    }
+    if (currentStep === 2) {
+      if (selectedItemsList.length === 0) {
+        toast.warning('Minimal pilih 1 item / lot pada rak untuk diopname');
+        return false;
+      }
+    }
+    if (currentStep === 3) {
+      if (!pengawasId) {
+        toast.warning('Silakan pilih Pengawas Opname (pilih Peran lalu pilih Personel)');
+        return false;
+      }
+      if (!penanggungJawabId) {
+        toast.warning('Silakan pilih Penanggung Jawab Opname');
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const handleNextStep = () => {
+    if (validateBeforeNext(step)) {
+      setStep((s) => Math.min(4, s + 1));
+    }
+  };
+
+  const handleSubmitOpname = async (status: 'Draft' | 'Dalam Proses') => {
+    if (!gudangId || !rakId) {
+      toast.error('Gudang dan Rak wajib dipilih');
+      return;
+    }
+    if (selectedItemsList.length === 0) {
+      toast.error('Minimal 1 item/lot harus dipilih');
+      return;
+    }
+    if (status !== 'Draft' && !pengawasId) {
+      toast.error('Pengawas Opname wajib dipilih pada Step 3');
+      setStep(3);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const pengawasObj = getPersonelObj(pengawasId);
+      const pengawasPeranObj =
+        pengawasPeranFilter !== 'ALL'
+          ? getPeranObj(pengawasPeranFilter)
+          : pengawasObj?.peranRef || null;
+
+      const pjObj = getPersonelObj(penanggungJawabId);
+      const pjPeranObj =
+        pjPeranFilter !== 'ALL' ? getPeranObj(pjPeranFilter) : pjObj?.peranRef || null;
+
+      const payload = {
+        noOpname,
+        tanggal: tanggalPelaksanaan,
+        cutOff,
+        jenisOpname,
+        gudangId,
+        rakId,
+        kategoriBarang,
+        metodeHitung: isBlindCount ? 'Blind Count' : 'Open Count',
+        metodePilihItem,
+        rentangData,
+        keterangan,
+        status,
+
+        pengawasPeranId: pengawasPeranObj?.id || pengawasObj?.peranId || null,
+        pengawasPeranNama: pengawasPeranObj?.namaPeran || pengawasObj?.peran || null,
+        pengawasId: pengawasId || null,
+        pengawasNama: pengawasObj?.nama || null,
+
+        penanggungJawabPeranId: pjPeranObj?.id || pjObj?.peranId || null,
+        penanggungJawabPeranNama: pjPeranObj?.namaPeran || pjObj?.peran || null,
+        penanggungJawabId: penanggungJawabId || null,
+        penanggungJawabNama: pjObj?.nama || null,
+
+        ketuaTimId: ketuaTimId || null,
+        ketuaTimNama: getPersonelObj(ketuaTimId)?.nama || null,
+        perwakilanQcId: perwakilanQcId || null,
+        perwakilanQcNama: getPersonelObj(perwakilanQcId)?.nama || null,
+        petugasHitung1Id: petugasHitung1Id || null,
+        petugasHitung1Nama: getPersonelObj(petugasHitung1Id)?.nama || null,
+        petugasHitung2Id: petugasHitung2Id || null,
+        petugasHitung2Nama: getPersonelObj(petugasHitung2Id)?.nama || null,
+        observerId: observerId || null,
+        observerNama: getPersonelObj(observerId)?.nama || null,
+        jamMulai,
+        jamSelesai,
+
+        items: selectedItemsList.map((it) => {
+          const rawFisik = fisikInputs[it.id];
+          const parsedFisik =
+            rawFisik !== undefined && rawFisik.trim() !== ''
+              ? parseFloat(rawFisik.replace(',', '.'))
+              : null;
+          return {
+            stokLotId: it.id,
+            rakId: rakId,
+            kodeRak: selectedRak?.kodeRak || it.kodeRak || null,
+            namaRak: selectedRak?.namaRak || it.namaRak || null,
+            kodeBarang: it.kodeBarang,
+            namaBarang: it.namaBarang,
+            varietas: it.varietas || null,
+            kategori: it.kategori,
+            noLot: it.noLot,
+            satuan: it.satuan,
+            statusQc: it.statusQc,
+            stokSistem: it.stokSisa,
+            stokFisik: parsedFisik !== null && !isNaN(parsedFisik) ? parsedFisik : null,
+            sudahDihitung: parsedFisik !== null && !isNaN(parsedFisik),
+          };
+        }),
+      };
+
+      const res = await stokOpnameService.create(payload);
+      toast.success(res.message || `Stock Opname ${noOpname} berhasil dibuat!`);
+      setTimeout(() => {
+        router.push('/gudang/stok-opname');
+      }, 600);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal menyimpan stock opname');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 text-slate-800">
-      <div className="mx-auto  overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+      <ToastContainer position="top-right" autoClose={3000} />
+
+      <div className="mx-auto overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
         {/* Top Bar */}
-        <div className="flex items-center gap-3 border-b border-gray-200 px-6 py-4">
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-          <h1 className="text-lg font-bold text-slate-900">
-            Tambah Stock Opname
-          </h1>
+        <div className="flex items-center justify-between gap-3 border-b border-gray-200 px-6 py-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => router.push('/gudang/stok-opname')}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <div>
+              <h1 className="text-lg font-bold text-slate-900">Tambah Stock Opname Per Rak</h1>
+              <p className="text-xs text-slate-500">
+                Terhubung langsung dengan Master Gudang, Master Rak, Master Peran, dan Stok Lot.
+              </p>
+            </div>
+          </div>
+          {selectedRak && (
+            <div className="hidden sm:flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+              <Layers className="h-3.5 w-3.5" />
+              Target Rak: {selectedRak.kodeRak} — {selectedRak.namaRak}
+            </div>
+          )}
         </div>
 
         {/* Stepper */}
@@ -242,12 +543,17 @@ export default function TambahStockOpnamePage({ onBack = () => {} }) {
               const isActive = step === s.id;
               return (
                 <React.Fragment key={s.id}>
-                  <div className="flex flex-col items-center gap-2">
+                  <div
+                    className="flex cursor-pointer flex-col items-center gap-2"
+                    onClick={() => {
+                      if (s.id < step) setStep(s.id);
+                    }}
+                  >
                     <div
                       className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition-colors ${
                         isActive || isCompleted
-                          ? "bg-green-800 text-white"
-                          : "border border-gray-300 bg-white text-slate-500"
+                          ? 'bg-[#0d6832] text-white'
+                          : 'border border-gray-300 bg-white text-slate-500'
                       }`}
                     >
                       {isCompleted ? <Check className="h-4 w-4" /> : s.id}
@@ -255,10 +561,10 @@ export default function TambahStockOpnamePage({ onBack = () => {} }) {
                     <span
                       className={`text-xs whitespace-nowrap ${
                         isActive
-                          ? "font-bold text-green-800"
+                          ? 'font-bold text-emerald-800'
                           : isCompleted
-                          ? "font-medium text-green-800"
-                          : "text-slate-500"
+                          ? 'font-medium text-emerald-800'
+                          : 'text-slate-500'
                       }`}
                     >
                       {s.label}
@@ -267,8 +573,8 @@ export default function TambahStockOpnamePage({ onBack = () => {} }) {
 
                   {idx < STEPS.length - 1 && (
                     <div
-                      className={`-mt-6 h-[2px] flex-1 mx-3 ${
-                        step > s.id ? "bg-green-800" : "bg-gray-200"
+                      className={`-mt-6 mx-3 h-[2px] flex-1 ${
+                        step > s.id ? 'bg-[#0d6832]' : 'bg-gray-200'
                       }`}
                     />
                   )}
@@ -280,895 +586,1022 @@ export default function TambahStockOpnamePage({ onBack = () => {} }) {
 
         {/* Main Content */}
         <div className="p-6">
-          {/* ================= STEP 1: INFORMASI OPNAME ================= */}
-          {step === 1 && (
-            <div className="space-y-5">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Informasi Opname
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Lengkapi informasi dasar pelaksanaan stock opname.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Nomor Stock Opname <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    readOnly
-                    value={`${noOpname} (Otomatis)`}
-                    className="w-full rounded-lg border border-gray-200 bg-slate-100 px-3.5 py-2 text-xs font-medium text-slate-600 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Jenis Stock Opname <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={jenisOpname}
-                    onChange={(e) => setJenisOpname(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:border-green-700 focus:outline-none"
-                  >
-                    <option>Berkala (Bulanan)</option>
-                    <option>Cycle Count</option>
-                    <option>Khusus</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Tanggal Pelaksanaan <span className="text-red-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Calendar className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={tanggalPelaksanaan}
-                      onChange={(e) => setTanggalPelaksanaan(e.target.value)}
-                      className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-green-700 focus:outline-none"
-                    />
+          {loadingOptions ? (
+            <div className="py-12 text-center text-xs text-slate-500">
+              Memuat data Gudang, Rak, Master Peran, dan Personel...
+            </div>
+          ) : (
+            <>
+              {/* ================= STEP 1: INFORMASI OPNAME ================= */}
+              {step === 1 && (
+                <div className="space-y-5">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Informasi Opname</h2>
+                    <p className="text-xs text-slate-500">
+                      Pilih gudang dan rak spesifik yang akan dilakukan stock opname.
+                    </p>
                   </div>
-                </div>
 
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Gudang <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={gudang}
-                    onChange={(e) => setGudang(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:border-green-700 focus:outline-none"
-                  >
-                    <option>Gudang Benih A</option>
-                    <option>Gudang Benih B</option>
-                    <option>Gudang Packing</option>
-                    <option>Gudang Treatment</option>
-                    <option>Gudang Umum</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Kategori Barang <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={kategoriBarang}
-                    onChange={(e) => setKategoriBarang(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:border-green-700 focus:outline-none"
-                  >
-                    <option>Semua Kategori</option>
-                    <option>Benih</option>
-                    <option>Packing</option>
-                    <option>Bahan Treatment</option>
-                    <option>Stok Umum</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Ruang / Lokasi
-                  </label>
-                  <select
-                    value={ruangLokasi}
-                    onChange={(e) => setRuangLokasi(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs text-slate-600 focus:border-green-700 focus:outline-none"
-                  >
-                    <option value="">Pilih ruang / lokasi (opsional)</option>
-                    <option value="Ruang Penyimpanan Benih">
-                      Ruang Penyimpanan Benih
-                    </option>
-                    <option value="Area Karantina">Area Karantina</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Metode Penghitungan <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={metodeHitung}
-                    onChange={(e) => setMetodeHitung(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:border-green-700 focus:outline-none"
-                  >
-                    <option>Blind Count (Tanpa melihat stok sistem)</option>
-                    <option>Open Count (Dengan melihat stok sistem)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Periode Data Stok (Cut Off) <span className="text-red-500">*</span>
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <div className="relative flex-1">
-                      <Calendar className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Nomor Stock Opname <span className="text-red-500">*</span>
+                      </label>
                       <input
                         type="text"
-                        value={cutOff}
-                        onChange={(e) => setCutOff(e.target.value)}
-                        className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-green-700 focus:outline-none"
+                        readOnly
+                        value={`${noOpname} (Otomatis)`}
+                        className="w-full rounded-lg border border-gray-200 bg-slate-100 px-3.5 py-2 text-xs font-medium text-slate-600 focus:outline-none"
                       />
                     </div>
-                    <div className="flex items-start gap-1.5 text-[11px] text-sky-700 max-w-[180px] leading-tight">
-                      <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                      <span>Stok sistem akan diambil pada tanggal dan waktu ini.</span>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Jenis Stock Opname <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={jenisOpname}
+                        onChange={(e) => setJenisOpname(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:border-emerald-700 focus:outline-none"
+                      >
+                        <option value="Berkala (Bulanan)">Berkala (Bulanan)</option>
+                        <option value="Cycle Count">Cycle Count (Per Rak)</option>
+                        <option value="Khusus">Khusus / Audit Mendadak</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Gudang <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={gudangId}
+                        onChange={(e) => handleGudangChange(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:border-emerald-700 focus:outline-none"
+                      >
+                        <option value="">Pilih Gudang</option>
+                        {gudangs.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            [{g.kodeGudang}] {g.namaGudang}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Rak Penyimpanan (Target Opname Per Rak) <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={rakId}
+                        onChange={(e) => setRakId(e.target.value)}
+                        className="w-full rounded-lg border border-emerald-300 bg-emerald-50/30 px-3.5 py-2 text-xs font-semibold text-slate-800 focus:border-emerald-700 focus:outline-none"
+                      >
+                        {raksInSelectedGudang.length === 0 ? (
+                          <option value="">Belum ada rak terdaftar di gudang ini</option>
+                        ) : (
+                          raksInSelectedGudang.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              [{r.kodeRak}] {r.namaRak} (Pos {r.baris || 'A'}-{r.kolom || '1'}-
+                              {r.level || '1'}) — {r._count?.stokLots ?? 0} lot
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Tanggal Pelaksanaan <span className="text-red-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <Calendar className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="date"
+                          value={tanggalPelaksanaan}
+                          onChange={(e) => setTanggalPelaksanaan(e.target.value)}
+                          className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-emerald-700 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Kategori Barang
+                      </label>
+                      <select
+                        value={kategoriBarang}
+                        onChange={(e) => setKategoriBarang(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:border-emerald-700 focus:outline-none"
+                      >
+                        <option value="Semua Kategori">Semua Kategori</option>
+                        <option value="Benih">Benih</option>
+                        <option value="Packing">Packing</option>
+                        <option value="Bahan Treatment">Bahan Treatment</option>
+                        <option value="Stok Umum">Stok Umum</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Metode Penghitungan <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={metodeHitung}
+                        onChange={(e) => setMetodeHitung(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:border-emerald-700 focus:outline-none"
+                      >
+                        <option value="Blind Count (Tanpa melihat stok sistem)">
+                          Blind Count (Tanpa melihat stok sistem)
+                        </option>
+                        <option value="Open Count (Dengan melihat stok sistem)">
+                          Open Count (Dengan melihat stok sistem)
+                        </option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        Periode Data Stok (Cut Off) <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={cutOff}
+                        onChange={(e) => setCutOff(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-xs text-slate-800 focus:border-emerald-700 focus:outline-none"
+                      />
                     </div>
                   </div>
-                </div>
-              </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  Tujuan / Keterangan <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  rows={4}
-                  maxLength={500}
-                  value={keterangan}
-                  onChange={(e) => setKeterangan(e.target.value)}
-                  className="w-full rounded-lg border border-gray-300 p-3 text-xs text-slate-800 focus:border-green-700 focus:outline-none"
-                />
-                <div className="mt-1 text-right text-[11px] text-slate-400">
-                  {keterangan.length} / 500
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ================= STEP 2: RUANG LINGKUP ================= */}
-          {step === 2 && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Ruang Lingkup
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Tentukan area dan item persediaan yang akan diperiksa pada stock opname ini.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Gudang <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={gudang}
-                    onChange={(e) => setGudang(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>Gudang Benih A</option>
-                    <option>Gudang Benih B</option>
-                    <option>Gudang Packing</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Kategori Barang <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={scopeKategori}
-                    onChange={(e) => setScopeKategori(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>Benih</option>
-                    <option>Packing</option>
-                    <option>Semua Kategori</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Ruang / Area <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={ruangArea}
-                    onChange={(e) => setRuangArea(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>Ruang Penyimpanan Benih</option>
-                    <option>Area Karantina</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Rak / Lokasi <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={rakLokasi}
-                    onChange={(e) => setRakLokasi(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>Semua Rak</option>
-                    <option>Rak A-01</option>
-                    <option>Rak A-02</option>
-                    <option>Rak A-03</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Metode Pemilihan Item <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={metodePilihItem}
-                    onChange={(e) => setMetodePilihItem(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>Berdasarkan stok aktif</option>
-                    <option>Pilih item manual</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Rentang Data <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={rentangData}
-                    onChange={(e) => setRentangData(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>Semua lot aktif</option>
-                    <option>Lot hampir kadaluarsa</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-800">
-                <Info className="h-4 w-4 shrink-0 text-sky-600" />
-                <span>Data diambil dari snapshot stok sesuai cut-off: {cutOff}.</span>
-              </div>
-
-              {/* Table Header & Filters */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <h3 className="text-sm font-bold text-slate-800">
-                  Daftar Item yang Akan Diperiksa
-                </h3>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
-                    <input
-                      type="text"
-                      value={itemSearch}
-                      onChange={(e) => setItemSearch(e.target.value)}
-                      placeholder="Cari varietas, lot, atau lokasi..."
-                      className="rounded-lg border border-gray-300 py-1.5 pl-8 pr-3 text-xs focus:border-green-700 focus:outline-none"
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      Tujuan / Keterangan
+                    </label>
+                    <textarea
+                      rows={3}
+                      maxLength={500}
+                      value={keterangan}
+                      onChange={(e) => setKeterangan(e.target.value)}
+                      className="w-full rounded-lg border border-gray-300 p-3 text-xs text-slate-800 focus:border-emerald-700 focus:outline-none"
                     />
-                  </div>
-                  <select
-                    value={itemStatusFilter}
-                    onChange={(e) => setItemStatusFilter(e.target.value)}
-                    className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
-                  >
-                    <option>Semua Status</option>
-                    <option>Released</option>
-                    <option>Karantina</option>
-                    <option>Hold</option>
-                  </select>
-                  <select
-                    value={itemKatFilter}
-                    onChange={(e) => setItemKatFilter(e.target.value)}
-                    className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
-                  >
-                    <option>Semua Kategori</option>
-                    <option>Benih</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Item Table */}
-              <div className="overflow-x-auto rounded-xl border border-gray-200">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-gray-200 bg-slate-50 text-slate-700">
-                      <th className="px-3 py-2.5 font-semibold">
-                        <label className="flex cursor-pointer items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={allSelected}
-                            onChange={toggleAll}
-                            className="h-4 w-4 rounded accent-green-800"
-                          />
-                          <span>Pilih</span>
-                        </label>
-                      </th>
-                      <th className="px-3 py-2.5 font-semibold">Varietas / Item</th>
-                      <th className="px-3 py-2.5 font-semibold">No. Lot / Batch</th>
-                      <th className="px-3 py-2.5 font-semibold">Kategori</th>
-                      <th className="px-3 py-2.5 font-semibold">Lokasi</th>
-                      <th className="px-3 py-2.5 text-right font-semibold">Stok Sistem</th>
-                      <th className="px-3 py-2.5 text-center font-semibold">Adjustment</th>
-                      <th className="px-3 py-2.5 font-semibold">Satuan</th>
-                      <th className="px-3 py-2.5 text-center font-semibold">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {filteredItems.map((item) => {
-                      const checked = selectedIds.includes(item.id);
-                      return (
-                        <tr key={item.id} className="hover:bg-slate-50">
-                          <td className="px-3 py-2.5">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleItem(item.id)}
-                              className="h-4 w-4 rounded accent-green-800"
-                            />
-                          </td>
-                          <td className="px-3 py-2.5 font-medium text-slate-800">
-                            {item.varietas}
-                          </td>
-                          <td className="px-3 py-2.5 text-slate-600">{item.lot}</td>
-                          <td className="px-3 py-2.5 text-slate-600">{item.kategori}</td>
-                          <td className="px-3 py-2.5 text-slate-600">{item.lokasi}</td>
-                          <td className="px-3 py-2.5 text-right font-semibold text-slate-800">
-                            {formatAngka(item.stokSistem)}
-                          </td>
-                          <td className="px-3 py-2">
-                            <input
-                              type="text"
-                              value={adjustments[item.id] ?? ""}
-                              onChange={(e) => handleAdjustmentChange(item.id, e.target.value)}
-                              placeholder="0"
-                              className="w-24 rounded-md border border-gray-300 px-2.5 py-1 text-right text-xs font-medium text-slate-800 focus:border-green-700 focus:outline-none"
-                            />
-                          </td>
-                          <td className="px-3 py-2.5 text-slate-600">{item.satuan}</td>
-                          <td className="px-3 py-2.5 text-center">
-                            <ItemStatusBadge status={item.status} />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Summary Strip */}
-              <div className="grid grid-cols-1 gap-3 rounded-xl bg-green-50/80 px-5 py-3 text-xs sm:grid-cols-3">
-                <div className="flex items-center gap-2.5">
-                  <Box className="h-5 w-5 text-green-700" />
-                  <span className="text-slate-600">Total item terpilih:</span>
-                  <span className="text-sm font-bold text-green-800">
-                    {selectedIds.length === INITIAL_ITEMS.length ? 42 : selectedIds.length}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <Layers className="h-5 w-5 text-green-700" />
-                  <span className="text-slate-600">Total lot:</span>
-                  <span className="text-sm font-bold text-green-800">58</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <LayoutGrid className="h-5 w-5 text-green-700" />
-                  <span className="text-slate-600">Estimasi area diperiksa:</span>
-                  <span className="text-sm font-bold text-green-800">6 rak</span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ================= STEP 3: PETUGAS OPNAME ================= */}
-          {step === 3 && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Petugas Opname
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Tentukan personel yang bertanggung jawab pada pelaksanaan stock opname ini.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Penanggung Jawab <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={penanggungJawab}
-                    onChange={(e) => setPenanggungJawab(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>Kepala Gudang</option>
-                    <option>Manajer Operasional</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Supervisor Verifikasi <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={supervisor}
-                    onChange={(e) => setSupervisor(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>Supervisor Gudang</option>
-                    <option>Supervisor QC</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Ketua Tim Opname <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={ketuaTim}
-                    onChange={(e) => setKetuaTim(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>Rina Wulandari</option>
-                    <option>Siti Rahayu</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Perwakilan QC
-                  </label>
-                  <select
-                    value={perwakilanQc}
-                    onChange={(e) => setPerwakilanQc(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>QC Benih</option>
-                    <option>Ahmad Fauzi (QC)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Petugas Hitung 1 <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={hitung1}
-                    onChange={(e) => setHitung1(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>Andi Saputra</option>
-                    <option>Dedi Kurniawan</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Petugas Hitung 2 <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={hitung2}
-                    onChange={(e) => setHitung2(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option>Budi Pratama</option>
-                    <option>Agus Setiawan</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Observer / Auditor Internal
-                  </label>
-                  <select
-                    value={observer}
-                    onChange={(e) => setObserver(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-600"
-                  >
-                    <option value="">Pilih observer / auditor (opsional)</option>
-                    <option value="Internal Audit 1">Internal Audit 1</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Tanggal Pelaksanaan <span className="text-red-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={tanggalPelaksanaan}
-                      onChange={(e) => setTanggalPelaksanaan(e.target.value)}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 pr-9 text-xs text-slate-800"
-                    />
-                    <Calendar className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Jam Mulai <span className="text-red-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={jamMulai}
-                      onChange={(e) => setJamMulai(e.target.value)}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 pr-9 text-xs text-slate-800"
-                    />
-                    <Clock className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Jam Selesai Estimasi
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={jamSelesai}
-                      onChange={(e) => setJamSelesai(e.target.value)}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 pr-9 text-xs text-slate-800"
-                    />
-                    <Clock className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-800">
-                <Info className="h-4 w-4 shrink-0 text-sky-600" />
-                <span>
-                  Pemisahan tugas disarankan: petugas hitung tidak boleh menjadi approver hasil opname.
-                </span>
-              </div>
-
-              <div>
-                <h3 className="mb-2 text-sm font-bold text-slate-800">
-                  Ringkasan Tim Opname
-                </h3>
-                <div className="overflow-x-auto rounded-xl border border-gray-200">
-                  <table className="w-full border-collapse text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-gray-200 bg-slate-50 text-slate-700">
-                        <th className="px-3.5 py-2.5 font-semibold">Peran</th>
-                        <th className="px-3.5 py-2.5 font-semibold">Nama</th>
-                        <th className="px-3.5 py-2.5 font-semibold">Departemen</th>
-                        <th className="px-3.5 py-2.5 font-semibold">Tugas</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100 text-slate-700">
-                      <tr>
-                        <td className="px-3.5 py-2.5 font-medium">Kepala Gudang</td>
-                        <td className="px-3.5 py-2.5">{penanggungJawab}</td>
-                        <td className="px-3.5 py-2.5">Gudang</td>
-                        <td className="px-3.5 py-2.5">
-                          Penanggung jawab pelaksanaan stock opname.
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-3.5 py-2.5 font-medium">Supervisor Gudang</td>
-                        <td className="px-3.5 py-2.5">{supervisor}</td>
-                        <td className="px-3.5 py-2.5">Gudang</td>
-                        <td className="px-3.5 py-2.5">
-                          Supervisi, memastikan pelaksanaan sesuai prosedur.
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-3.5 py-2.5 font-medium">Ketua Tim Opname</td>
-                        <td className="px-3.5 py-2.5">{ketuaTim}</td>
-                        <td className="px-3.5 py-2.5">Gudang</td>
-                        <td className="px-3.5 py-2.5">
-                          Koordinasi tim dan kelancaran proses hitung.
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-3.5 py-2.5 font-medium">Petugas Hitung</td>
-                        <td className="px-3.5 py-2.5">
-                          {hitung1}, {hitung2}
-                        </td>
-                        <td className="px-3.5 py-2.5">Gudang</td>
-                        <td className="px-3.5 py-2.5">
-                          Melakukan perhitungan fisik dan pencatatan hasil.
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-3.5 py-2.5 font-medium">QC Benih</td>
-                        <td className="px-3.5 py-2.5">{perwakilanQc}</td>
-                        <td className="px-3.5 py-2.5">Quality Control</td>
-                        <td className="px-3.5 py-2.5">
-                          Verifikasi kesesuaian hasil hitung dan kualitas stok.
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 rounded-xl bg-green-50/80 px-5 py-3 text-xs sm:grid-cols-3">
-                <div className="flex items-center gap-2.5">
-                  <Users className="h-5 w-5 text-green-700" />
-                  <span className="text-slate-600">Total petugas:</span>
-                  <span className="text-sm font-bold text-green-800">6</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <Layers className="h-5 w-5 text-green-700" />
-                  <span className="text-slate-600">Area diperiksa:</span>
-                  <span className="text-sm font-bold text-green-800">6 rak</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <Clock className="h-5 w-5 text-green-700" />
-                  <span className="text-slate-600">Estimasi durasi:</span>
-                  <span className="text-sm font-bold text-green-800">8 jam</span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ================= STEP 4: KONFIRMASI ================= */}
-          {step === 4 && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Konfirmasi
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Periksa kembali seluruh informasi sebelum membuat Stock Opname.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {/* Left: Informasi Opname */}
-                <div className="rounded-xl border border-gray-200 p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                      <ClipboardList className="h-4 w-4 text-green-700" />
-                      Informasi Opname
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setStep(1)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-green-700 hover:underline"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      Ubah
-                    </button>
-                  </div>
-
-                  <div className="space-y-2 text-xs">
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-5 text-slate-500">No. Stock Opname</span>
-                      <span className="col-span-7 font-semibold text-slate-800">
-                        : &nbsp; {noOpname}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-5 text-slate-500">Jenis Opname</span>
-                      <span className="col-span-7 font-semibold text-slate-800">
-                        : &nbsp; {jenisOpname}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-5 text-slate-500">Tanggal Pelaksanaan</span>
-                      <span className="col-span-7 font-semibold text-slate-800">
-                        : &nbsp; {tanggalPelaksanaan}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-5 text-slate-500">Waktu Cut-off</span>
-                      <span className="col-span-7 font-semibold text-slate-800">
-                        : &nbsp; {cutOff}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-5 text-slate-500">Metode Penghitungan</span>
-                      <span className="col-span-7 font-semibold text-slate-800">
-                        : &nbsp; {metodeHitung.split(" (")[0]}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-5 text-slate-500">Pengendalian Transaksi</span>
-                      <span className="col-span-7 font-semibold text-slate-800">
-                        : &nbsp; Dibatasi (Hanya Approval)
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-12">
-                      <span className="col-span-5 text-slate-500">Tujuan / Keterangan</span>
-                      <span className="col-span-7 font-medium text-slate-700 leading-relaxed">
-                        : &nbsp; {keterangan}
-                      </span>
+                    <div className="mt-1 text-right text-[11px] text-slate-400">
+                      {keterangan.length} / 500
                     </div>
                   </div>
                 </div>
+              )}
 
-                {/* Right: Ruang Lingkup & Petugas Opname */}
+              {/* ================= STEP 2: RUANG LINGKUP (PER RAK) ================= */}
+              {step === 2 && (
                 <div className="space-y-4">
-                  <div className="rounded-xl border border-gray-200 p-4">
-                    <div className="mb-2.5 flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                        <Layers className="h-4 w-4 text-green-700" />
-                        Ruang Lingkup
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setStep(2)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-green-700 hover:underline"
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">
+                      Ruang Lingkup Stock Opname (Per Rak)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Menampilkan lot persediaan yang tersimpan pada rak{' '}
+                      <strong>
+                        {selectedRak?.kodeRak} — {selectedRak?.namaRak}
+                      </strong>
+                      .
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Gudang <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={gudangId}
+                        onChange={(e) => handleGudangChange(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Ubah
-                      </button>
+                        {gudangs.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            [{g.kodeGudang}] {g.namaGudang}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                    <div className="space-y-1.5 text-xs">
-                      <div className="grid grid-cols-12">
-                        <span className="col-span-5 text-slate-500">Gudang</span>
-                        <span className="col-span-7 font-semibold text-slate-800">
-                          : &nbsp; {gudang}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-12">
-                        <span className="col-span-5 text-slate-500">Kategori Barang</span>
-                        <span className="col-span-7 font-semibold text-slate-800">
-                          : &nbsp; {scopeKategori}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-12">
-                        <span className="col-span-5 text-slate-500">Ruang / Lokasi</span>
-                        <span className="col-span-7 font-semibold text-slate-800">
-                          : &nbsp; {rakLokasi}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-12">
-                        <span className="col-span-5 text-slate-500">Metode Pemilihan</span>
-                        <span className="col-span-7 font-semibold text-slate-800">
-                          : &nbsp; {metodePilihItem}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-12">
-                        <span className="col-span-5 text-slate-500">Total Barang</span>
-                        <span className="col-span-7 font-semibold text-slate-800">
-                          : &nbsp; 42 item
-                        </span>
-                      </div>
-                    </div>
-                  </div>
 
-                  <div className="rounded-xl border border-gray-200 p-4">
-                    <div className="mb-2.5 flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                        <Users className="h-4 w-4 text-green-700" />
-                        Petugas Opname
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setStep(3)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-green-700 hover:underline"
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Rak Target <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={rakId}
+                        onChange={(e) => setRakId(e.target.value)}
+                        className="w-full rounded-lg border border-emerald-300 bg-emerald-50/30 px-3 py-2 text-xs font-semibold text-slate-800"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Ubah
-                      </button>
+                        {raksInSelectedGudang.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            [{r.kodeRak}] {r.namaRak} ({r._count?.stokLots ?? 0} lot)
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                    <div className="space-y-1.5 text-xs">
-                      <div className="grid grid-cols-12">
-                        <span className="col-span-5 text-slate-500">Penanggung Jawab</span>
-                        <span className="col-span-7 font-semibold text-slate-800">
-                          : &nbsp; {penanggungJawab}
-                        </span>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Rentang Data
+                      </label>
+                      <select
+                        value={rentangData}
+                        onChange={(e) => setRentangData(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
+                      >
+                        <option value="Semua lot aktif">Semua lot aktif di rak</option>
+                        <option value="Lot hampir kadaluarsa">Lot hampir kadaluarsa (&le; 90 hari)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-900">
+                    <div className="flex items-center gap-2">
+                      <Info className="h-4 w-4 shrink-0 text-sky-600" />
+                      <span>
+                        {isBlindCount
+                          ? 'Mode Blind Count: stok sistem disembunyikan. Anda dapat mengisi stok fisik sekarang atau nanti setelah opname dibuat.'
+                          : 'Mode Open Count: Anda dapat langsung mengisi stok fisik atau menyimpannya terlebih dahulu.'}
+                      </span>
+                    </div>
+                    <label className="flex cursor-pointer items-center gap-1.5 font-medium text-sky-900">
+                      <input
+                        type="checkbox"
+                        checked={includeGudangLots}
+                        onChange={(e) => setIncludeGudangLots(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded accent-emerald-700"
+                      />
+                      Sertakan lot gudang yang belum masuk rak
+                    </label>
+                  </div>
+
+                  {/* Table Header & Filters */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <h3 className="text-sm font-bold text-slate-800">
+                      Daftar Item pada Rak ({filteredItems.length} lot ditemukan)
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative">
+                        <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+                        <input
+                          type="text"
+                          value={itemSearch}
+                          onChange={(e) => setItemSearch(e.target.value)}
+                          placeholder="Cari barang, varietas, no. lot..."
+                          className="rounded-lg border border-gray-300 py-1.5 pl-8 pr-3 text-xs focus:border-emerald-700 focus:outline-none"
+                        />
                       </div>
-                      <div className="grid grid-cols-12">
-                        <span className="col-span-5 text-slate-500">Koordinator</span>
-                        <span className="col-span-7 font-semibold text-slate-800">
-                          : &nbsp; {ketuaTim} ({supervisor})
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-12">
-                        <span className="col-span-5 text-slate-500">Tim Penghitung</span>
-                        <span className="col-span-7 font-semibold text-slate-800">
-                          : &nbsp; 3 orang
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-12">
-                        <span className="col-span-5 text-slate-500">Verifikator</span>
-                        <span className="col-span-7 font-semibold text-slate-800">
-                          : &nbsp; {perwakilanQc}
-                        </span>
-                      </div>
+                      <select
+                        value={itemStatusFilter}
+                        onChange={(e) => setItemStatusFilter(e.target.value)}
+                        className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+                      >
+                        <option value="Semua Status">Semua Status QC</option>
+                        <option value="Released">Released</option>
+                        <option value="Karantina">Karantina</option>
+                        <option value="Hold">Hold</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Item Table */}
+                  <div className="overflow-x-auto rounded-xl border border-gray-200">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-gray-200 bg-slate-50 text-slate-700">
+                          <th className="px-3 py-2.5 font-semibold">
+                            <label className="flex cursor-pointer items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={allSelected}
+                                onChange={toggleAll}
+                                className="h-4 w-4 rounded accent-emerald-700"
+                              />
+                              <span>Pilih</span>
+                            </label>
+                          </th>
+                          <th className="px-3 py-2.5 font-semibold">Barang / Varietas</th>
+                          <th className="px-3 py-2.5 font-semibold">No. Lot</th>
+                          <th className="px-3 py-2.5 font-semibold">Rak</th>
+                          <th className="px-3 py-2.5 text-right font-semibold">Stok Sistem</th>
+                          <th className="px-3 py-2.5 text-center font-semibold">
+                            Stok Fisik (Opsional)
+                          </th>
+                          <th className="px-3 py-2.5 font-semibold">Satuan</th>
+                          <th className="px-3 py-2.5 text-center font-semibold">Status QC</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {loadingLots ? (
+                          <tr>
+                            <td colSpan={8} className="py-8 text-center text-slate-400">
+                              Memuat item stok di rak...
+                            </td>
+                          </tr>
+                        ) : filteredItems.length === 0 ? (
+                          <tr>
+                            <td colSpan={8} className="py-8 text-center text-slate-400">
+                              Tidak ada lot persediaan pada rak {selectedRak?.kodeRak || 'ini'}.
+                              Centang &quot;Sertakan lot gudang yang belum masuk rak&quot; di atas atau pilih rak lain.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredItems.map((item) => {
+                            const checked = selectedIds.includes(item.id);
+                            return (
+                              <tr key={item.id} className="hover:bg-slate-50">
+                                <td className="px-3 py-2.5">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleItem(item.id)}
+                                    className="h-4 w-4 rounded accent-emerald-700"
+                                  />
+                                </td>
+                                <td className="px-3 py-2.5">
+                                  <div className="font-semibold text-slate-800">{item.namaBarang}</div>
+                                  <div className="text-[11px] text-slate-500">
+                                    {item.kodeBarang}
+                                    {item.varietas ? ` • ${item.varietas}` : ''}
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2.5 font-medium text-slate-700">{item.noLot}</td>
+                                <td className="px-3 py-2.5 text-slate-600">
+                                  {item.kodeRak || selectedRak?.kodeRak || 'Belum di rak'}
+                                </td>
+                                <td className="px-3 py-2.5 text-right font-semibold text-slate-800">
+                                  {isBlindCount ? (
+                                    <span className="italic text-slate-400">Tersembunyi (Blind)</span>
+                                  ) : (
+                                    formatAngka(item.stokSisa)
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 text-center">
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    min="0"
+                                    value={fisikInputs[item.id] ?? ''}
+                                    onChange={(e) =>
+                                      setFisikInputs((prev) => ({
+                                        ...prev,
+                                        [item.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Isi nanti / angka"
+                                    className="w-28 rounded-md border border-gray-300 px-2.5 py-1 text-right text-xs font-medium text-slate-800 focus:border-emerald-700 focus:outline-none"
+                                  />
+                                </td>
+                                <td className="px-3 py-2.5 text-slate-600">{item.satuan}</td>
+                                <td className="px-3 py-2.5 text-center">
+                                  <ItemStatusBadge status={item.statusQc} />
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Summary Strip */}
+                  <div className="grid grid-cols-1 gap-3 rounded-xl bg-emerald-50/80 px-5 py-3 text-xs sm:grid-cols-3">
+                    <div className="flex items-center gap-2.5">
+                      <Box className="h-5 w-5 text-emerald-700" />
+                      <span className="text-slate-600">Total lot terpilih:</span>
+                      <span className="text-sm font-bold text-emerald-800">
+                        {selectedItemsList.length} lot
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <Layers className="h-5 w-5 text-emerald-700" />
+                      <span className="text-slate-600">Rak diperiksa:</span>
+                      <span className="text-sm font-bold text-emerald-800">
+                        {selectedRak?.kodeRak || '-'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <LayoutGrid className="h-5 w-5 text-emerald-700" />
+                      <span className="text-slate-600">Gudang:</span>
+                      <span className="truncate text-sm font-bold text-emerald-800">
+                        {selectedGudang?.namaGudang || '-'}
+                      </span>
                     </div>
                   </div>
                 </div>
-              </div>
+              )}
 
-              {/* Ringkasan Barang yang Diopname */}
-              <div className="rounded-xl border border-gray-200 p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                    <Box className="h-4 w-4 text-green-700" />
-                    Ringkasan Barang yang Diopname
+              {/* ================= STEP 3: PETUGAS & PENGAWAS OPNAME ================= */}
+              {step === 3 && (
+                <div className="space-y-5">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">
+                      Petugas & Pengawas Stock Opname
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Filter berdasarkan <strong>Master Peran</strong> terlebih dahulu, lalu pilih personel yang sesuai dari daftar{' '}
+                      <strong>Personel &amp; Tanggung Jawab</strong>.
+                    </p>
                   </div>
-                  <span className="text-xs font-semibold text-slate-700">
-                    Total: 42 item
-                  </span>
+
+                  {/* Highlighted Box: Pengawas Opname (Filter Peran -> Pilih Pengawas) */}
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3">
+                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+                      <ShieldCheck className="h-4 w-4 text-emerald-700" />
+                      Pengawas Opname (Wajib — Pilih Peran Terlebih Dahulu)
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          1. Filter Peran Pengawas <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                          value={pengawasPeranFilter}
+                          onChange={(e) => {
+                            const newPeran = e.target.value;
+                            setPengawasPeranFilter(newPeran);
+                            const filtered = filterPersonelsByPeran(newPeran);
+                            setPengawasId(filtered[0]?.id || '');
+                          }}
+                          className="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-emerald-700 focus:outline-none"
+                        >
+                          <option value="ALL">Semua Peran</option>
+                          {perans.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              [{p.kodePeran}] {p.namaPeran} ({p._count?.penanggungJawabs ?? 0} personel)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          2. Pilih Personel Pengawas <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                          value={pengawasId}
+                          onChange={(e) => setPengawasId(e.target.value)}
+                          className="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-emerald-700 focus:outline-none"
+                        >
+                          {pengawasOptions.length === 0 ? (
+                            <option value="">Tidak ada personel pada peran ini</option>
+                          ) : (
+                            pengawasOptions.map((pj) => (
+                              <option key={pj.id} value={pj.id}>
+                                {pj.nama} — [{pj.peranRef?.namaPeran || pj.peran}] ({pj.areaModul || '-'})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Highlighted Box: Penanggung Jawab (Filter Peran -> Pilih Personel) */}
+                  <div className="rounded-xl border border-gray-200 bg-slate-50/60 p-4 space-y-3">
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                      <UserCheck className="h-4 w-4 text-emerald-700" />
+                      Penanggung Jawab Opname (Filter Peran → Personel)
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          1. Filter Peran Penanggung Jawab
+                        </label>
+                        <select
+                          value={pjPeranFilter}
+                          onChange={(e) => {
+                            const newPeran = e.target.value;
+                            setPjPeranFilter(newPeran);
+                            const filtered = filterPersonelsByPeran(newPeran);
+                            setPenanggungJawabId(filtered[0]?.id || '');
+                          }}
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
+                        >
+                          <option value="ALL">Semua Peran</option>
+                          {perans.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              [{p.kodePeran}] {p.namaPeran}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          2. Pilih Penanggung Jawab <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                          value={penanggungJawabId}
+                          onChange={(e) => setPenanggungJawabId(e.target.value)}
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
+                        >
+                          {pjOptions.length === 0 ? (
+                            <option value="">Tidak ada personel pada peran ini</option>
+                          ) : (
+                            pjOptions.map((pj) => (
+                              <option key={pj.id} value={pj.id}>
+                                {pj.nama} — [{pj.peranRef?.namaPeran || pj.peran}]
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Tim Pelaksana & Jadwal */}
+                  <div className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
+                    <div>
+                      <div className="mb-1 flex items-center justify-between">
+                        <label className="text-xs font-semibold text-slate-700">Ketua Tim Opname</label>
+                        <select
+                          value={ketuaPeranFilter}
+                          onChange={(e) => {
+                            setKetuaPeranFilter(e.target.value);
+                            const f = filterPersonelsByPeran(e.target.value);
+                            setKetuaTimId(f[0]?.id || '');
+                          }}
+                          className="rounded border border-gray-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-600"
+                        >
+                          <option value="ALL">Filter Peran: Semua</option>
+                          {perans.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.namaPeran}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <select
+                        value={ketuaTimId}
+                        onChange={(e) => setKetuaTimId(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
+                      >
+                        <option value="">Pilih Ketua Tim</option>
+                        {ketuaOptions.map((pj) => (
+                          <option key={pj.id} value={pj.id}>
+                            {pj.nama} ({pj.peranRef?.namaPeran || pj.peran})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <div className="mb-1 flex items-center justify-between">
+                        <label className="text-xs font-semibold text-slate-700">Perwakilan QC</label>
+                        <select
+                          value={qcPeranFilter}
+                          onChange={(e) => {
+                            setQcPeranFilter(e.target.value);
+                            const f = filterPersonelsByPeran(e.target.value);
+                            setPerwakilanQcId(f[0]?.id || '');
+                          }}
+                          className="rounded border border-gray-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-600"
+                        >
+                          <option value="ALL">Filter Peran: Semua</option>
+                          {perans.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.namaPeran}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <select
+                        value={perwakilanQcId}
+                        onChange={(e) => setPerwakilanQcId(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
+                      >
+                        <option value="">Pilih Perwakilan QC (opsional)</option>
+                        {qcOptions.map((pj) => (
+                          <option key={pj.id} value={pj.id}>
+                            {pj.nama} ({pj.peranRef?.namaPeran || pj.peran})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <div className="mb-1 flex items-center justify-between">
+                        <label className="text-xs font-semibold text-slate-700">Petugas Hitung 1</label>
+                        <select
+                          value={hitungPeranFilter}
+                          onChange={(e) => setHitungPeranFilter(e.target.value)}
+                          className="rounded border border-gray-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-600"
+                        >
+                          <option value="ALL">Filter Peran Hitung: Semua</option>
+                          {perans.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.namaPeran}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <select
+                        value={petugasHitung1Id}
+                        onChange={(e) => setPetugasHitung1Id(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
+                      >
+                        <option value="">Pilih Petugas Hitung 1</option>
+                        {hitungOptions.map((pj) => (
+                          <option key={pj.id} value={pj.id}>
+                            {pj.nama} ({pj.peranRef?.namaPeran || pj.peran})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Petugas Hitung 2
+                      </label>
+                      <select
+                        value={petugasHitung2Id}
+                        onChange={(e) => setPetugasHitung2Id(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
+                      >
+                        <option value="">Pilih Petugas Hitung 2 (opsional)</option>
+                        {hitungOptions.map((pj) => (
+                          <option key={pj.id} value={pj.id}>
+                            {pj.nama} ({pj.peranRef?.namaPeran || pj.peran})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <div className="mb-1 flex items-center justify-between">
+                        <label className="text-xs font-semibold text-slate-700">
+                          Observer / Auditor Internal
+                        </label>
+                        <select
+                          value={observerPeranFilter}
+                          onChange={(e) => setObserverPeranFilter(e.target.value)}
+                          className="rounded border border-gray-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-600"
+                        >
+                          <option value="ALL">Filter Peran: Semua</option>
+                          {perans.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.namaPeran}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <select
+                        value={observerId}
+                        onChange={(e) => setObserverId(e.target.value)}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-600"
+                      >
+                        <option value="">Pilih observer / auditor (opsional)</option>
+                        {observerOptions.map((pj) => (
+                          <option key={pj.id} value={pj.id}>
+                            {pj.nama} ({pj.peranRef?.namaPeran || pj.peran})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Jam Mulai
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="time"
+                            value={jamMulai}
+                            onChange={(e) => setJamMulai(e.target.value)}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-xs text-slate-800"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Jam Selesai Estimasi
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="time"
+                            value={jamSelesai}
+                            onChange={(e) => setJamSelesai(e.target.value)}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-xs text-slate-800"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-800">
+                    <Info className="h-4 w-4 shrink-0 text-sky-600" />
+                    <span>
+                      Pemisahan tugas disarankan: petugas hitung tidak merangkap sebagai pengawas / approver hasil opname.
+                    </span>
+                  </div>
+
+                  {/* Ringkasan Tim Opname */}
+                  <div>
+                    <h3 className="mb-2 text-sm font-bold text-slate-800">Ringkasan Tim Opname</h3>
+                    <div className="overflow-x-auto rounded-xl border border-gray-200">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-gray-200 bg-slate-50 text-slate-700">
+                            <th className="px-3.5 py-2.5 font-semibold">Jabatan Opname</th>
+                            <th className="px-3.5 py-2.5 font-semibold">Nama Personel</th>
+                            <th className="px-3.5 py-2.5 font-semibold">Peran (Master Peran)</th>
+                            <th className="px-3.5 py-2.5 font-semibold">Tugas</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 text-slate-700">
+                          <tr className="bg-emerald-50/30">
+                            <td className="px-3.5 py-2.5 font-bold text-emerald-900">Pengawas Opname</td>
+                            <td className="px-3.5 py-2.5 font-semibold">
+                              {getPersonelObj(pengawasId)?.nama || '-'}
+                            </td>
+                            <td className="px-3.5 py-2.5">
+                              {getPersonelObj(pengawasId)?.peranRef?.namaPeran ||
+                                getPersonelObj(pengawasId)?.peran ||
+                                '-'}
+                            </td>
+                            <td className="px-3.5 py-2.5">
+                              Supervisi, verifikasi selisih, dan approval penyesuaian stok rak.
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="px-3.5 py-2.5 font-medium">Penanggung Jawab</td>
+                            <td className="px-3.5 py-2.5">{getPersonelObj(penanggungJawabId)?.nama || '-'}</td>
+                            <td className="px-3.5 py-2.5">
+                              {getPersonelObj(penanggungJawabId)?.peranRef?.namaPeran ||
+                                getPersonelObj(penanggungJawabId)?.peran ||
+                                '-'}
+                            </td>
+                            <td className="px-3.5 py-2.5">Penanggung jawab pelaksanaan opname di gudang.</td>
+                          </tr>
+                          <tr>
+                            <td className="px-3.5 py-2.5 font-medium">Ketua Tim & QC</td>
+                            <td className="px-3.5 py-2.5">
+                              {[getPersonelObj(ketuaTimId)?.nama, getPersonelObj(perwakilanQcId)?.nama]
+                                .filter(Boolean)
+                                .join(' / ') || '-'}
+                            </td>
+                            <td className="px-3.5 py-2.5">
+                              {[
+                                getPersonelObj(ketuaTimId)?.peran,
+                                getPersonelObj(perwakilanQcId)?.peran,
+                              ]
+                                .filter(Boolean)
+                                .join(' / ') || '-'}
+                            </td>
+                            <td className="px-3.5 py-2.5">Koordinasi hitung & verifikasi mutu lot benih.</td>
+                          </tr>
+                          <tr>
+                            <td className="px-3.5 py-2.5 font-medium">Petugas Hitung</td>
+                            <td className="px-3.5 py-2.5">
+                              {[
+                                getPersonelObj(petugasHitung1Id)?.nama,
+                                getPersonelObj(petugasHitung2Id)?.nama,
+                              ]
+                                .filter(Boolean)
+                                .join(', ') || '-'}
+                            </td>
+                            <td className="px-3.5 py-2.5">Pelaksana Hitung Rak</td>
+                            <td className="px-3.5 py-2.5">Melakukan perhitungan fisik aktual di rak.</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
+              )}
 
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-gray-200 bg-slate-50 text-slate-700">
-                        <th className="px-3 py-2 font-semibold">No.</th>
-                        <th className="px-3 py-2 font-semibold">Kode Barang</th>
-                        <th className="px-3 py-2 font-semibold">Nama Barang</th>
-                        <th className="px-3 py-2 font-semibold">Varietas</th>
-                        <th className="px-3 py-2 font-semibold">No. Lot</th>
-                        <th className="px-3 py-2 font-semibold">Satuan</th>
-                        <th className="px-3 py-2 text-right font-semibold">Stok Sistem</th>
-                        <th className="px-3 py-2 text-right font-semibold">Adjustment</th>
-                        <th className="px-3 py-2 text-right font-semibold">Setelah Opname</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100 text-slate-700">
-                      {INITIAL_ITEMS.slice(0, 5).map((item, idx) => {
+              {/* ================= STEP 4: KONFIRMASI ================= */}
+              {step === 4 && (
+                <div className="space-y-4">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Konfirmasi Stock Opname</h2>
+                    <p className="text-xs text-slate-500">
+                      Periksa kembali seluruh informasi sebelum membuat transaksi Stock Opname per rak.
+                    </p>
+                  </div>
 
-                          const adjVal = parseAngka(adjustments[item.id]);
-                          const setelahOpname = item.stokSistem + adjVal;
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    {/* Left: Informasi Opname */}
+                    <div className="rounded-xl border border-gray-200 p-4">
+                      <div className="mb-3 flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                          <ClipboardList className="h-4 w-4 text-emerald-700" />
+                          Informasi Opname
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setStep(1)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Ubah
+                        </button>
+                      </div>
 
-                          return (
-                            <tr key={item.id}>
-                              <td className="px-3 py-2">{idx + 1}</td>
-                              <td className="px-3 py-2 font-medium">{item.kode}</td>
-                              <td className="px-3 py-2">{item.nama}</td>
-                              <td className="px-3 py-2">{item.varietas}</td>
-                              <td className="px-3 py-2">{item.lot}</td>
-                              <td className="px-3 py-2">{item.satuan}</td>
-                              <td className="px-3 py-2 text-right font-semibold">
-                                {formatAngka(item.stokSistem)}
-                              </td>
-                              <td
-                                className={`px-3 py-2 text-right font-semibold ${
-                                  adjVal < 0
-                                    ? "text-red-600"
-                                    : adjVal > 0
-                                    ? "text-green-700"
-                                    : "text-slate-500"
-                                }`}
-                              >
-                                {adjVal > 0 ? `+${adjustments[item.id]}` : adjustments[item.id] || "0"}
-                              </td>
-                              <td className="px-3 py-2 text-right font-bold text-slate-900">
-                                {formatAngka(setelahOpname)}
-                              </td>
-                            </tr>
-                          )
-                        }
-                      )}
-                    </tbody>
-                  </table>
+                      <div className="space-y-2 text-xs">
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-5 text-slate-500">No. Stock Opname</span>
+                          <span className="col-span-7 font-semibold text-slate-800">: {noOpname}</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-5 text-slate-500">Jenis Opname</span>
+                          <span className="col-span-7 font-semibold text-slate-800">: {jenisOpname}</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-5 text-slate-500">Tanggal Pelaksanaan</span>
+                          <span className="col-span-7 font-semibold text-slate-800">
+                            : {tanggalPelaksanaan} ({jamMulai} - {jamSelesai})
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-5 text-slate-500">Waktu Cut-off</span>
+                          <span className="col-span-7 font-semibold text-slate-800">: {cutOff}</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-5 text-slate-500">Metode Hitung</span>
+                          <span className="col-span-7 font-semibold text-slate-800">
+                            : {isBlindCount ? 'Blind Count' : 'Open Count'}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-5 text-slate-500">Keterangan</span>
+                          <span className="col-span-7 text-slate-700">: {keterangan || '-'}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right: Ruang Lingkup & Petugas */}
+                    <div className="space-y-4">
+                      <div className="rounded-xl border border-gray-200 p-4">
+                        <div className="mb-2.5 flex items-center justify-between">
+                          <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                            <Layers className="h-4 w-4 text-emerald-700" />
+                            Ruang Lingkup Per Rak
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setStep(2)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Ubah
+                          </button>
+                        </div>
+                        <div className="space-y-1.5 text-xs">
+                          <div className="grid grid-cols-12">
+                            <span className="col-span-5 text-slate-500">Gudang</span>
+                            <span className="col-span-7 font-semibold text-slate-800">
+                              : {selectedGudang?.namaGudang || '-'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-12">
+                            <span className="col-span-5 text-slate-500">Rak Target</span>
+                            <span className="col-span-7 font-semibold text-emerald-800">
+                              : [{selectedRak?.kodeRak}] {selectedRak?.namaRak}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-12">
+                            <span className="col-span-5 text-slate-500">Total Lot Terpilih</span>
+                            <span className="col-span-7 font-semibold text-slate-800">
+                              : {selectedItemsList.length} item / lot
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-gray-200 p-4">
+                        <div className="mb-2.5 flex items-center justify-between">
+                          <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                            <Users className="h-4 w-4 text-emerald-700" />
+                            Pengawas & Tim Opname
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setStep(3)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Ubah
+                          </button>
+                        </div>
+                        <div className="space-y-1.5 text-xs">
+                          <div className="grid grid-cols-12">
+                            <span className="col-span-5 text-slate-500">Pengawas (Peran)</span>
+                            <span className="col-span-7 font-semibold text-emerald-800">
+                              : {getPersonelObj(pengawasId)?.nama || '-'} (
+                              {getPersonelObj(pengawasId)?.peranRef?.namaPeran ||
+                                getPersonelObj(pengawasId)?.peran ||
+                                '-'}
+                              )
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-12">
+                            <span className="col-span-5 text-slate-500">Penanggung Jawab</span>
+                            <span className="col-span-7 font-semibold text-slate-800">
+                              : {getPersonelObj(penanggungJawabId)?.nama || '-'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-12">
+                            <span className="col-span-5 text-slate-500">Petugas Hitung</span>
+                            <span className="col-span-7 text-slate-700">
+                              :{' '}
+                              {[
+                                getPersonelObj(petugasHitung1Id)?.nama,
+                                getPersonelObj(petugasHitung2Id)?.nama,
+                              ]
+                                .filter(Boolean)
+                                .join(', ') || '-'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Ringkasan Barang yang Diopname */}
+                  <div className="rounded-xl border border-gray-200 p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                        <Box className="h-4 w-4 text-emerald-700" />
+                        Ringkasan Lot pada Rak {selectedRak?.kodeRak}
+                      </div>
+                      <span className="text-xs font-semibold text-slate-700">
+                        Total: {selectedItemsList.length} item
+                      </span>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-gray-200 bg-slate-50 text-slate-700">
+                            <th className="px-3 py-2 font-semibold">No.</th>
+                            <th className="px-3 py-2 font-semibold">Kode Barang</th>
+                            <th className="px-3 py-2 font-semibold">Nama Barang</th>
+                            <th className="px-3 py-2 font-semibold">No. Lot</th>
+                            <th className="px-3 py-2 font-semibold">Satuan</th>
+                            <th className="px-3 py-2 text-right font-semibold">Stok Sistem</th>
+                            <th className="px-3 py-2 text-right font-semibold">Stok Fisik</th>
+                            <th className="px-3 py-2 text-right font-semibold">Selisih</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 text-slate-700">
+                          {selectedItemsList.map((item, idx) => {
+                            const rawFisik = fisikInputs[item.id];
+                            const hasFisik = rawFisik !== undefined && rawFisik.trim() !== '';
+                            const fisikNum = hasFisik ? parseFloat(rawFisik.replace(',', '.')) : null;
+                            const diff =
+                              fisikNum !== null && !isNaN(fisikNum)
+                                ? Math.round((fisikNum - item.stokSisa) * 1000) / 1000
+                                : null;
+
+                            return (
+                              <tr key={item.id}>
+                                <td className="px-3 py-2">{idx + 1}</td>
+                                <td className="px-3 py-2 font-medium">{item.kodeBarang}</td>
+                                <td className="px-3 py-2">{item.namaBarang}</td>
+                                <td className="px-3 py-2">{item.noLot}</td>
+                                <td className="px-3 py-2">{item.satuan}</td>
+                                <td className="px-3 py-2 text-right font-semibold">
+                                  {isBlindCount ? (
+                                    <span className="italic text-slate-400">Blind</span>
+                                  ) : (
+                                    formatAngka(item.stokSisa)
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 text-right font-semibold">
+                                  {fisikNum !== null && !isNaN(fisikNum)
+                                    ? formatAngka(fisikNum)
+                                    : 'Belum diisi'}
+                                </td>
+                                <td
+                                  className={`px-3 py-2 text-right font-semibold ${
+                                    isBlindCount || diff === null
+                                      ? 'text-slate-400'
+                                      : diff < 0
+                                      ? 'text-rose-600'
+                                      : diff > 0
+                                      ? 'text-emerald-700'
+                                      : 'text-slate-500'
+                                  }`}
+                                >
+                                  {isBlindCount || diff === null
+                                    ? '-'
+                                    : `${diff > 0 ? '+' : ''}${formatAngka(diff)}`}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-green-700 hover:underline"
-                >
-                  Lihat Semua (42 item)
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
+              )}
+            </>
           )}
         </div>
 
@@ -1178,7 +1611,7 @@ export default function TambahStockOpnamePage({ onBack = () => {} }) {
             {step === 1 || step === 4 ? (
               <button
                 type="button"
-                onClick={onBack}
+                onClick={() => router.push('/gudang/stok-opname')}
                 className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-gray-50"
               >
                 Batal
@@ -1200,20 +1633,17 @@ export default function TambahStockOpnamePage({ onBack = () => {} }) {
               <>
                 <button
                   type="button"
-                  onClick={() => alert("Draft Stock Opname tersimpan!")}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-medium ${
-                    step === 1
-                      ? "border-gray-200 bg-slate-100 text-slate-500 hover:bg-slate-200"
-                      : "border-gray-300 bg-white text-slate-700 hover:bg-gray-50"
-                  }`}
+                  disabled={submitting || !gudangId || !rakId || selectedItemsList.length === 0}
+                  onClick={() => handleSubmitOpname('Draft')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-gray-50 disabled:opacity-50"
                 >
                   <Save className="h-4 w-4" />
                   Simpan Draft
                 </button>
                 <button
                   type="button"
-                  onClick={() => setStep(step + 1)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-green-800 px-5 py-2 text-xs font-semibold text-white hover:bg-green-900"
+                  onClick={handleNextStep}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d6832] px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-900"
                 >
                   Selanjutnya
                   <ArrowRight className="h-4 w-4" />
@@ -1231,11 +1661,21 @@ export default function TambahStockOpnamePage({ onBack = () => {} }) {
                 </button>
                 <button
                   type="button"
-                  onClick={handleSubmit}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-green-800 px-5 py-2 text-xs font-semibold text-white hover:bg-green-900"
+                  disabled={submitting}
+                  onClick={() => handleSubmitOpname('Draft')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  <Save className="h-4 w-4" />
+                  Simpan Draft
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => handleSubmitOpname('Dalam Proses')}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d6832] px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50"
                 >
                   <Check className="h-4 w-4" />
-                  Buat Stock Opname
+                  {submitting ? 'Menyimpan...' : 'Buat Stock Opname'}
                 </button>
               </>
             )}
