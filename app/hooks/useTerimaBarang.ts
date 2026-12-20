@@ -239,7 +239,7 @@ export const INITIAL_STATS: ManajemenStokStats = {
   },
 };
 
-export default function useManajemenStok() {
+export default function useTerimaBarangMasuk() {
   const [activeTab, setActiveTab] = useState<ManajemenStokTab>('benih-bersih');
   const [benihList, setBenihList] = useState<StokBenihBersihItem[]>(INITIAL_BENIH_BERSIH);
   const [nonBenihList, setNonBenihList] = useState<NonBenihStokItem[]>([]);
@@ -422,17 +422,17 @@ export default function useManajemenStok() {
         },
         ...(matched && matched.dialokasikan > 0
           ? [
-              {
-                tanggal: '18 Nov 2026',
-                noTransaksi: `SO-ALC-0024`,
-                jenisTransaksi: 'Alokasi Order Sales',
-                masukKg: 0,
-                keluarKg: matched.dialokasikan,
-                sisaKg: matched.tersedia,
-                keterangan: `Reserved untuk Sales Order Penjualan`,
-                petugas: 'Staff Inventory',
-              },
-            ]
+            {
+              tanggal: '18 Nov 2026',
+              noTransaksi: `SO-ALC-0024`,
+              jenisTransaksi: 'Alokasi Order Sales',
+              masukKg: 0,
+              keluarKg: matched.dialokasikan,
+              sisaKg: matched.tersedia,
+              keterangan: `Reserved untuk Sales Order Penjualan`,
+              petugas: 'Staff Inventory',
+            },
+          ]
           : []),
       ]);
     } finally {

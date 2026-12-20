@@ -1394,8 +1394,8 @@ export default function EditJadwalTanamPage({ params }: EditPageProps) {
                           {penanggungJawab && availableKelompokList.length === 0
                             ? '-- Tidak Ada Kelompok Tani --'
                             : availableKelompokList.length > 0
-                            ? `-- Pilih Kelompok Tani (${availableKelompokList.length}) --`
-                            : '-- Pilih Kelompok Tani --'}
+                              ? `-- Pilih Kelompok Tani (${availableKelompokList.length}) --`
+                              : '-- Pilih Kelompok Tani --'}
                         </option>
                         {availableKelompokList.map((kt: any) => (
                           <option key={kt.id} value={kt.id}>
@@ -1488,8 +1488,8 @@ export default function EditJadwalTanamPage({ params }: EditPageProps) {
                           {!kelompokTani
                             ? '-- Pilih Kelompok Tani Terlebih Dahulu --'
                             : availablePartners.length > 0
-                            ? `-- Pilih Petani Mitra (${availablePartners.length}) --`
-                            : '-- Tidak Ada Petani Mitra --'}
+                              ? `-- Pilih Petani Mitra (${availablePartners.length}) --`
+                              : '-- Tidak Ada Petani Mitra --'}
                         </option>
                         {availablePartners.map((p) => (
                           <option key={p.id} value={p.id}>
@@ -1576,8 +1576,8 @@ export default function EditJadwalTanamPage({ params }: EditPageProps) {
                           {!partnerId && !namaPetani
                             ? '-- Pilih Petani Mitra Terlebih Dahulu --'
                             : availableLands.length > 0
-                            ? `-- Pilih Lahan (${availableLands.length}) --`
-                            : '-- Tidak Ada Lahan Terdaftar --'}
+                              ? `-- Pilih Lahan (${availableLands.length}) --`
+                              : '-- Tidak Ada Lahan Terdaftar --'}
                         </option>
                         {availableLands.map((g) => (
                           <option key={g.id} value={g.id}>
@@ -2122,10 +2122,10 @@ export default function EditJadwalTanamPage({ params }: EditPageProps) {
                     <span className="font-medium text-gray-800 text-right">
                       {tanggalTanam
                         ? new Date(tanggalTanam).toLocaleDateString('id-ID', {
-                            day: '2-digit',
-                            month: '2-digit',
-                            year: 'numeric',
-                          })
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: 'numeric',
+                        })
                         : '-'}
                     </span>
                   </div>
@@ -2145,10 +2145,10 @@ export default function EditJadwalTanamPage({ params }: EditPageProps) {
                     <span className="font-medium text-gray-800 text-right">
                       {perkiraanPanen
                         ? new Date(perkiraanPanen).toLocaleDateString('id-ID', {
-                            day: '2-digit',
-                            month: '2-digit',
-                            year: 'numeric',
-                          })
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: 'numeric',
+                        })
                         : '-'}
                     </span>
                   </div>

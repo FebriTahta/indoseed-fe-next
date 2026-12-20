@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -27,6 +27,27 @@ import {
   Warehouse,
   X,
 } from "lucide-react";
+import { karantinaService } from "@/app/services/karantinaService";
+import { barangMasukService } from "@/app/services/terimaBarangService";
+import { KarantinaBenih } from "@/app/types/qc";
+import { toast } from "react-toastify";
+
+interface ReferenceDocItem {
+  id: string;
+  noRef: string;
+  tanggal: string;
+  varietas: string;
+  batch: string;
+  lot: string;
+  qtyDikirim: number;
+  sisaDiterima: number;
+  statusQc: string;
+  statusPenerimaan: string;
+  lokasiAsal: string;
+  kodeBarang?: string | null;
+  noPermintaan?: string | null;
+  noPengujian?: string | null;
+}
 
 const STEPS = [
   { id: 1, label: "1. Kategori & Sumber" },
@@ -200,24 +221,24 @@ const REFERENCE_DOCS = [
   },
 ];
 
-function QcBadge({ status }) {
-  const map = {
+function QcBadge({ status }: { status: string }) {
+  const map: Record<string, string> = {
     "Menunggu QC": "bg-amber-100 text-amber-800",
     Lulus: "bg-green-100 text-green-700",
+    Released: "bg-emerald-100 text-emerald-800",
     "Release Packing": "bg-blue-100 text-blue-700",
   };
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${
-        map[status] || "bg-gray-100 text-gray-700"
-      }`}
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${map[status] || "bg-gray-100 text-gray-700"
+        }`}
     >
       {status}
     </span>
   );
 }
 
-function PenerimaanBadge({ status }) {
+function PenerimaanBadge({ status }: { status: string }) {
   if (status === "Sudah Diterima") {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700 whitespace-nowrap">
@@ -240,7 +261,15 @@ function PenerimaanBadge({ status }) {
   );
 }
 
-export default function TerimaBarangModal({ isOpen = true, onClose = () => {} }) {
+export default function TerimaBarangModal({
+  isOpen = true,
+  onClose = () => {},
+  onSuccess,
+}: {
+  isOpen?: boolean;
+  onClose?: () => void;
+  onSuccess?: () => void;
+}) {
   const [step, setStep] = useState(1);
 
   // Step 1 state
@@ -251,14 +280,30 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
   const [docSearch, setDocSearch] = useState("");
   const [qcFilter, setQcFilter] = useState("Semua Status");
   const [penerimaanFilter, setPenerimaanFilter] = useState("Belum Lunas");
-  const [selectedRef, setSelectedRef] = useState("STP-2606-014");
+  const [selectedRef, setSelectedRef] = useState("");
+  const [releasedDocs, setReleasedDocs] = useState<ReferenceDocItem[]>([]);
+  const [loadingReleasedDocs, setLoadingReleasedDocs] = useState(false);
+  const [releasedDocsError, setReleasedDocsError] = useState<string | null>(null);
 
   // Step 3 state
-  const [qtyDiterimaInput, setQtyDiterimaInput] = useState("499.5");
+  const [noBm, setNoBm] = useState("BM-2612-001");
+  const [todayLabel] = useState(() =>
+    new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric" })
+  );
+  const [qtyDiterimaInput, setQtyDiterimaInput] = useState("0");
   const [kondisiFisik, setKondisiFisik] = useState("Baik");
-  const [catatan, setCatatan] = useState("Sampel 0,5 kg sudah dipisahkan untuk QC.");
-  const [gudangTujuan, setGudangTujuan] = useState("Gudang Karantina");
-  const [zonaRak, setZonaRak] = useState("KAR-A-01");
+  const [catatan, setCatatan] = useState("");
+  const [gudangOptions, setGudangOptions] = useState<
+    { id: string; kodeGudang: string; namaGudang: string; kategori: string }[]
+  >([]);
+  const [rakOptions, setRakOptions] = useState<
+    { id: string; kodeRak: string; namaRak: string; gudangId: string | null }[]
+  >([]);
+  const [gudangId, setGudangId] = useState("");
+  const [gudangTujuan, setGudangTujuan] = useState("Gudang Benih Utama & Cold Storage");
+  const [rakId, setRakId] = useState("");
+  const [zonaRak, setZonaRak] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   // Step 4 state
   const [checks, setChecks] = useState({
@@ -267,14 +312,176 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
     memahami: true,
   });
 
-  
+  const isBenih = kategori === "Benih";
+  const isHasilProduksiBenih = isBenih && sumber === "Hasil Produksi";
+  const effectiveSumber = isBenih ? sumber : "Pembelian (PO)";
 
-  const activeSourceObj = SOURCES.find((s) => s.id === sumber) || SOURCES[0];
-  const selectedDoc =
-    REFERENCE_DOCS.find((d) => d.noRef === selectedRef) || REFERENCE_DOCS[0];
+  const formatTanggalIndo = (iso?: string | null) => {
+    if (!iso) return "-";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("id-ID", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  };
+
+  const fetchReleasedBenih = useCallback(async (preferRef?: string) => {
+    setLoadingReleasedDocs(true);
+    setReleasedDocsError(null);
+    try {
+      const res = await barangMasukService.getReferensiRelease();
+      const rows: any[] = res?.data || [];
+      const mapped: ReferenceDocItem[] = rows.map((k) => ({
+        id: k.id,
+        noRef: k.noRef || k.noRelease || k.kodeBarang || k.batch,
+        tanggal: formatTanggalIndo(k.tanggal),
+        varietas: k.varietas || k.komoditas || "-",
+        batch: k.batch,
+        lot: k.lot || k.kodeBarang || k.noRelease || k.batch,
+        qtyDikirim: Number(k.qtyDikirim || 0),
+        sisaDiterima: Number(k.sisaDiterima || 0),
+        statusQc: k.statusQc || "Released",
+        statusPenerimaan: k.statusPenerimaan || "Belum Diterima",
+        lokasiAsal: k.lokasiAsal || "Gudang Karantina QC",
+        kodeBarang: k.kodeBarang,
+        noPermintaan: k.noPermintaan || null,
+        noPengujian: k.noPengujian || null,
+      }));
+      setReleasedDocs(mapped);
+      const pending = mapped.filter((d) => d.sisaDiterima > 0);
+      if (pending.length > 0) {
+        const target =
+          (preferRef ? pending.find((d) => d.noRef === preferRef) : null) || pending[0];
+        setSelectedRef(target.noRef);
+        setQtyDiterimaInput(String(target.sisaDiterima));
+      } else {
+        setSelectedRef("");
+        setQtyDiterimaInput("0");
+      }
+    } catch (err: any) {
+      console.error("Failed to fetch released benih:", err);
+      setReleasedDocsError(
+        err?.response?.data?.message || "Gagal memuat data Release Benih (Released)."
+      );
+      setReleasedDocs([]);
+    } finally {
+      setLoadingReleasedDocs(false);
+    }
+  }, []);
+
+  // Reset form & load fresh metadata setiap modal dibuka
+  useEffect(() => {
+    if (!isOpen) return;
+    setStep(1);
+    setKategori("Benih");
+    setSumber("Hasil Produksi");
+    setDocSearch("");
+    setQcFilter("Semua Status");
+    setPenerimaanFilter("Belum Lunas");
+    setSelectedRef("");
+    setQtyDiterimaInput("0");
+    setKondisiFisik("Baik");
+    setCatatan("");
+    setChecks({ fisik: true, sesuai: true, memahami: true });
+
+    Promise.all([
+      barangMasukService.getNextKode().catch(() => null),
+      barangMasukService.getOptions().catch(() => null),
+    ]).then(([kodeRes, optRes]) => {
+      if (kodeRes?.data?.noBm) {
+        setNoBm(kodeRes.data.noBm);
+      }
+      if (optRes?.data) {
+        const gList = optRes.data.gudangs || [];
+        const rList = optRes.data.raks || [];
+        setGudangOptions(gList);
+        setRakOptions(rList);
+        const defaultGudang =
+          gList.find((g: any) => g.kategori === "benih") || gList[0] || null;
+        if (defaultGudang) {
+          setGudangId(defaultGudang.id);
+          setGudangTujuan(defaultGudang.namaGudang);
+          const firstRak = rList.find((r: any) => r.gudangId === defaultGudang.id);
+          if (firstRak) {
+            setRakId(firstRak.id);
+            setZonaRak(`${firstRak.kodeRak} - ${firstRak.namaRak}`);
+          } else {
+            setRakId("");
+            setZonaRak("");
+          }
+        }
+      }
+    });
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen && isHasilProduksiBenih) {
+      fetchReleasedBenih();
+    }
+  }, [isOpen, isHasilProduksiBenih, fetchReleasedBenih]);
+
+  const handleSelectKategori = (catId: string) => {
+    setKategori(catId);
+    if (catId !== "Benih") {
+      setSumber("Pembelian (PO)");
+    } else if (sumber === "Pembelian (PO)") {
+      setSumber("Hasil Produksi");
+    }
+  };
+
+  const activeSourceObj = useMemo(() => {
+    if (!isBenih) {
+      return {
+        id: "Pembelian (PO)",
+        title: "Pembelian (PO)",
+        desc: `Penerimaan ${kategori} dari supplier melalui Purchase Order (PO)`,
+        icon: ShoppingCart,
+        detailTitle: `Pembelian (PO) — ${kategori}`,
+        detailDesc: `Untuk kategori selain Benih (${kategori}), sumber penerimaan otomatis menggunakan Purchase Order (PO) dari supplier.`,
+        autoData: [
+          "Nomor Purchase Order (PO) & data supplier",
+          `Daftar item ${kategori}, qty pesanan & satuan`,
+          "Surat jalan / faktur pengiriman supplier",
+          "Sisa qty PO yang belum diterima di gudang",
+        ],
+      };
+    }
+    return SOURCES.find((s) => s.id === sumber) || SOURCES[0];
+  }, [isBenih, kategori, sumber]);
+
+  const activeSourceDocs: ReferenceDocItem[] = useMemo(() => {
+    if (isHasilProduksiBenih) {
+      return releasedDocs;
+    }
+    if (!isBenih) {
+      return [];
+    }
+    return REFERENCE_DOCS.map((d) => ({ ...d, id: d.noRef }));
+  }, [isHasilProduksiBenih, isBenih, releasedDocs]);
+
+  const selectedDoc: ReferenceDocItem = useMemo(() => {
+    return (
+      activeSourceDocs.find((d) => d.noRef === selectedRef) ||
+      activeSourceDocs[0] || {
+        id: "-",
+        noRef: isBenih ? "-" : "PO-DRAFT",
+        tanggal: formatTanggalIndo(new Date().toISOString()),
+        varietas: isBenih ? "-" : `${kategori} (PO)`,
+        batch: "-",
+        lot: "-",
+        qtyDikirim: 0,
+        sisaDiterima: 0,
+        statusQc: isBenih ? "Released" : "Lulus",
+        statusPenerimaan: "Belum Diterima",
+        lokasiAsal: isBenih ? "Gudang Karantina QC" : "Supplier (PO)",
+      }
+    );
+  }, [activeSourceDocs, selectedRef, isBenih, kategori]);
 
   const filteredDocs = useMemo(() => {
-    return REFERENCE_DOCS.filter((d) => {
+    return activeSourceDocs.filter((d) => {
       const q = docSearch.trim().toLowerCase();
       const matchQ =
         !q ||
@@ -288,20 +495,84 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
         (penerimaanFilter === "Belum Lunas" && d.sisaDiterima > 0);
       return matchQ && matchQc && matchPen;
     });
-  }, [docSearch, qcFilter, penerimaanFilter]);
+  }, [activeSourceDocs, docSearch, qcFilter, penerimaanFilter]);
 
   if (!isOpen) return null;
-  
+
   const parsedQtyDiterima = parseFloat(qtyDiterimaInput.replace(",", ".")) || 0;
   const selisih = Math.max(0, Number((selectedDoc.sisaDiterima - parsedQtyDiterima).toFixed(2)));
-  const formatIdNumber = (num) =>
+  const formatIdNumber = (num: number) =>
     num.toLocaleString("id-ID", { minimumFractionDigits: num % 1 === 0 ? 0 : 1 });
 
   const allChecked = checks.fisik && checks.sesuai && checks.memahami;
 
-  const handleSubmit = () => {
-    alert(`Transaksi BM-2606-015 (${selectedDoc.noRef}) berhasil diposting!`);
+  const raksInGudang = rakOptions.filter((r) => !gudangId || r.gudangId === gudangId);
+
+  const handleCloseModal = () => {
+    setStep(1);
     onClose();
+  };
+
+  const handleNextStep = () => {
+    if (step === 2) {
+      if (isHasilProduksiBenih && (!selectedRef || selectedDoc.sisaDiterima <= 0)) {
+        toast.warning("Pilih dokumen Release Benih yang masih memiliki sisa penerimaan.");
+        return;
+      }
+    }
+    if (step === 3) {
+      if (parsedQtyDiterima <= 0) {
+        toast.warning("Jumlah diterima harus lebih dari 0.");
+        return;
+      }
+      if (isHasilProduksiBenih && parsedQtyDiterima > selectedDoc.sisaDiterima) {
+        toast.warning(
+          `Jumlah diterima (${parsedQtyDiterima} kg) melebihi sisa dokumen (${selectedDoc.sisaDiterima} kg).`
+        );
+        return;
+      }
+    }
+    setStep((s) => Math.min(4, s + 1));
+  };
+
+  const handleSaveTransaction = async (isDraft = false) => {
+    setSubmitting(true);
+    try {
+      const selectedRakObj = rakOptions.find((r) => r.id === rakId);
+      const res = await barangMasukService.create({
+        noBm,
+        kategori,
+        sumber: effectiveSumber,
+        referensiId: isHasilProduksiBenih && selectedDoc.id !== "-" ? selectedDoc.id : null,
+        noReferensi: selectedDoc.noRef,
+        varietas: selectedDoc.varietas,
+        namaBarang: selectedDoc.varietas !== "-" ? selectedDoc.varietas : `${kategori} (${selectedDoc.noRef})`,
+        kodeBarang: selectedDoc.kodeBarang || selectedDoc.lot,
+        kodeBatch: selectedDoc.batch,
+        noLot: selectedDoc.lot,
+        qtyDikirim: selectedDoc.qtyDikirim,
+        qtyDiterima: parsedQtyDiterima,
+        satuan: "kg",
+        kondisiFisik,
+        statusQc: selectedDoc.statusQc,
+        isDraft,
+        gudangId: gudangId || null,
+        namaGudang: gudangTujuan,
+        rakId: rakId || null,
+        kodeRak: selectedRakObj?.kodeRak || zonaRak || null,
+        lokasiAsal: selectedDoc.lokasiAsal,
+        catatan,
+      });
+
+      toast.success(res?.message || `Transaksi ${noBm} berhasil disimpan!`);
+      setStep(1);
+      onSuccess?.();
+      onClose();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Gagal menyimpan transaksi barang masuk");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -341,24 +612,22 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                 <React.Fragment key={s.id}>
                   <div className="flex flex-col items-center gap-1.5">
                     <div
-                      className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition-colors ${
-                        isActive
-                          ? "bg-green-700 text-white"
-                          : isCompleted
+                      className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition-colors ${isActive
+                        ? "bg-green-700 text-white"
+                        : isCompleted
                           ? "bg-green-700 text-white"
                           : "border border-gray-300 bg-white text-gray-500"
-                      }`}
+                        }`}
                     >
                       {isCompleted ? <Check className="h-4 w-4" /> : s.id}
                     </div>
                     <span
-                      className={`text-xs whitespace-nowrap px-2.5 py-0.5 rounded-md ${
-                        isActive
-                          ? "font-semibold text-green-700 bg-green-50"
-                          : isCompleted
+                      className={`text-xs whitespace-nowrap px-2.5 py-0.5 rounded-md ${isActive
+                        ? "font-semibold text-green-700 bg-green-50"
+                        : isCompleted
                           ? "font-medium text-slate-700"
                           : "text-slate-500"
-                      }`}
+                        }`}
                     >
                       {s.label}
                     </span>
@@ -366,9 +635,8 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
 
                   {idx < STEPS.length - 1 && (
                     <div
-                      className={`-mt-5 h-[2px] flex-1 mx-2 ${
-                        step > s.id ? "bg-green-700" : "bg-gray-200"
-                      }`}
+                      className={`-mt-5 h-[2px] flex-1 mx-2 ${step > s.id ? "bg-green-700" : "bg-gray-200"
+                        }`}
                     />
                   )}
                 </React.Fragment>
@@ -400,16 +668,16 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                   {CATEGORIES.map((cat) => {
                     const Icon = cat.icon;
                     const active = kategori === cat.id;
+
                     return (
                       <button
                         key={cat.id}
                         type="button"
-                        onClick={() => setKategori(cat.id)}
-                        className={`relative flex flex-col items-center rounded-xl border p-4 text-center transition-all ${
-                          active
-                            ? "border-green-700 bg-green-50/70 ring-1 ring-green-700"
-                            : "border-gray-200 bg-white hover:border-gray-300"
-                        }`}
+                        onClick={() => handleSelectKategori(cat.id)}
+                        className={`relative flex flex-col items-center rounded-xl border p-4 text-center transition-all ${active
+                          ? "border-green-700 bg-green-50/70 ring-1 ring-green-700"
+                          : "border-gray-200 bg-white hover:border-gray-300"
+                          }`}
                       >
                         {active && (
                           <span className="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-green-700 text-white">
@@ -431,36 +699,48 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
 
               {/* B. Pilih Sumber Penerimaan */}
               <div>
-                <label className="mb-2.5 block text-xs font-semibold text-slate-800">
-                  B. Pilih Sumber Penerimaan <span className="text-red-500">*</span>
-                </label>
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-slate-800">
+                    B. Pilih Sumber Penerimaan <span className="text-red-500">*</span>
+                  </label>
+                  {!isBenih && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                      <Info className="h-3.5 w-3.5 text-amber-600" />
+                      Dinonaktifkan untuk kategori {kategori} (otomatis Pembelian PO)
+                    </span>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
                   {/* Radio list */}
                   <div className="space-y-2 lg:col-span-6">
                     {SOURCES.map((src) => {
                       const Icon = src.icon;
-                      const active = sumber === src.id;
+                      const active = isBenih && sumber === src.id;
+                      const isDisabled = !isBenih;
                       return (
                         <button
                           key={src.id}
                           type="button"
-                          onClick={() => setSumber(src.id)}
-                          className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
-                            active
+                          disabled={isDisabled}
+                          onClick={() => {
+                            if (!isDisabled) setSumber(src.id);
+                          }}
+                          className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all ${isDisabled
+                            ? "cursor-not-allowed border-gray-200 bg-gray-100 opacity-60"
+                            : active
                               ? "border-green-700 bg-green-50/70 ring-1 ring-green-700"
                               : "border-gray-200 bg-white hover:bg-gray-50"
-                          }`}
+                            }`}
                         >
                           <span
-                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
-                              active ? "border-green-700" : "border-gray-300"
-                            }`}
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${active ? "border-green-700" : "border-gray-300"
+                              }`}
                           >
                             {active && (
                               <span className="h-2.5 w-2.5 rounded-full bg-green-700" />
                             )}
                           </span>
-                          <Icon className="h-5 w-5 shrink-0 text-green-700" />
+                          <Icon className={`h-5 w-5 shrink-0 ${isDisabled ? "text-slate-400" : "text-green-700"}`} />
                           <div>
                             <div className="text-xs font-bold text-slate-800">
                               {src.title}
@@ -527,14 +807,18 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                     <Factory className="h-5 w-5 text-green-700" />
                     <div>
                       <div className="text-[11px] text-slate-500">Sumber Penerimaan</div>
-                      <div className="font-bold text-slate-800">{sumber}</div>
+                      <div className="font-bold text-slate-800">{effectiveSumber}</div>
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 text-slate-600 max-w-sm">
                   <Info className="h-4 w-4 shrink-0 text-green-700" />
                   <span>
-                    Pilih dokumen serah terima hasil produksi yang belum diterima atau masih ada sisa jumlah yang dapat diterima.
+                    {isHasilProduksiBenih
+                      ? "Menampilkan referensi Release Benih dari QC yang sudah berstatus Released."
+                      : !isBenih
+                      ? `Penerimaan kategori ${kategori} menggunakan referensi Purchase Order (PO).`
+                      : "Pilih dokumen serah terima hasil produksi yang belum diterima atau masih ada sisa jumlah yang dapat diterima."}
                   </span>
                 </div>
               </div>
@@ -544,7 +828,11 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                   2. Dokumen Referensi
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Daftar dokumen hasil produksi benih yang tersedia untuk diterima di gudang.
+                  {isHasilProduksiBenih
+                    ? "Daftar referensi Release Benih yang sudah Released dari Quality Control."
+                    : !isBenih
+                    ? `Daftar dokumen Purchase Order (PO) untuk kategori ${kategori}.`
+                    : "Daftar dokumen hasil produksi benih yang tersedia untuk diterima di gudang."}
                 </p>
               </div>
 
@@ -556,19 +844,13 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                     type="text"
                     value={docSearch}
                     onChange={(e) => setDocSearch(e.target.value)}
-                    placeholder="Cari No. STP, varietas, batch, atau lot..."
+                    placeholder={
+                      isHasilProduksiBenih
+                        ? "Cari No. Release, varietas, batch, atau kode barang..."
+                        : "Cari No. STP, varietas, batch, atau lot..."
+                    }
                     className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-xs focus:border-green-700 focus:outline-none"
                   />
-                </div>
-
-                <div className="relative">
-                  <span className="absolute -top-2 left-2.5 bg-white px-1 text-[10px] text-gray-500">
-                    Periode Produksi
-                  </span>
-                  <div className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-2 text-xs text-slate-700">
-                    <Calendar className="h-3.5 w-3.5 text-gray-500" />
-                    <span>01/06/2026 - 30/06/2026</span>
-                  </div>
                 </div>
 
                 <div className="relative">
@@ -581,8 +863,9 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                     className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-700 focus:border-green-700 focus:outline-none"
                   >
                     <option value="Semua Status">Semua Status</option>
-                    <option value="Menunggu QC">Menunggu QC</option>
+                    <option value="Released">Released</option>
                     <option value="Lulus">Lulus</option>
+                    <option value="Menunggu QC">Menunggu QC</option>
                     <option value="Release Packing">Release Packing</option>
                   </select>
                 </div>
@@ -607,10 +890,13 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                     setDocSearch("");
                     setQcFilter("Semua Status");
                     setPenerimaanFilter("Belum Lunas");
+                    if (isHasilProduksiBenih) {
+                      fetchReleasedBenih();
+                    }
                   }}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-green-700 hover:bg-gray-50"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingReleasedDocs ? "animate-spin" : ""}`} />
                   Refresh
                 </button>
               </div>
@@ -621,11 +907,17 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                   <thead>
                     <tr className="bg-gray-50 text-slate-700 border-b border-gray-200">
                       <th className="px-3 py-2.5 font-semibold">Pilih</th>
-                      <th className="px-3 py-2.5 font-semibold">No. Referensi (STP)</th>
-                      <th className="px-3 py-2.5 font-semibold">Tanggal Produksi</th>
+                      <th className="px-3 py-2.5 font-semibold">
+                        {isHasilProduksiBenih ? "No. Release" : "No. Referensi (STP)"}
+                      </th>
+                      <th className="px-3 py-2.5 font-semibold">
+                        {isHasilProduksiBenih ? "Tanggal Release" : "Tanggal Produksi"}
+                      </th>
                       <th className="px-3 py-2.5 font-semibold">Varietas</th>
                       <th className="px-3 py-2.5 font-semibold">Batch Produksi</th>
-                      <th className="px-3 py-2.5 font-semibold">No. Lot</th>
+                      <th className="px-3 py-2.5 font-semibold">
+                        {isHasilProduksiBenih ? "Kode Barang / Lot" : "No. Lot"}
+                      </th>
                       <th className="px-3 py-2.5 font-semibold">Jumlah Dikirim</th>
                       <th className="px-3 py-2.5 font-semibold">Sisa Diterima</th>
                       <th className="px-3 py-2.5 font-semibold">Status QC</th>
@@ -633,21 +925,45 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {filteredDocs.map((doc) => {
+                    {isHasilProduksiBenih && loadingReleasedDocs ? (
+                      <tr>
+                        <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
+                          Memuat referensi Release Benih (Released)...
+                        </td>
+                      </tr>
+                    ) : isHasilProduksiBenih && releasedDocsError ? (
+                      <tr>
+                        <td colSpan={10} className="px-4 py-8 text-center text-rose-600">
+                          {releasedDocsError}
+                        </td>
+                      </tr>
+                    ) : filteredDocs.length === 0 ? (
+                      <tr>
+                        <td colSpan={10} className="px-4 py-8 text-center text-slate-400">
+                          {isHasilProduksiBenih
+                            ? "Belum ada data Release Benih dengan status Released."
+                            : !isBenih
+                            ? `Belum ada dokumen Purchase Order (PO) untuk kategori ${kategori}.`
+                            : "Tidak ada dokumen referensi yang sesuai filter."}
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredDocs.map((doc) => {
                       const isSelected = selectedRef === doc.noRef;
                       return (
                         <tr
-                          key={doc.noRef}
-                          onClick={() => setSelectedRef(doc.noRef)}
-                          className={`cursor-pointer transition-colors ${
-                            isSelected ? "bg-green-50/70" : "hover:bg-slate-50"
-                          }`}
+                          key={doc.id || doc.noRef}
+                          onClick={() => {
+                            setSelectedRef(doc.noRef);
+                            setQtyDiterimaInput(String(doc.sisaDiterima));
+                          }}
+                          className={`cursor-pointer transition-colors ${isSelected ? "bg-green-50/70" : "hover:bg-slate-50"
+                            }`}
                         >
                           <td className="px-3 py-2.5">
                             <span
-                              className={`flex h-4 w-4 items-center justify-center rounded-full border ${
-                                isSelected ? "border-green-700" : "border-gray-300"
-                              }`}
+                              className={`flex h-4 w-4 items-center justify-center rounded-full border ${isSelected ? "border-green-700" : "border-gray-300"
+                                }`}
                             >
                               {isSelected && (
                                 <span className="h-2 w-2 rounded-full bg-green-700" />
@@ -683,7 +999,7 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                           </td>
                         </tr>
                       );
-                    })}
+                    }))}
                   </tbody>
                 </table>
               </div>
@@ -743,11 +1059,11 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                 <div className="divide-y divide-gray-100 text-xs">
                   <div className="flex justify-between py-2">
                     <span className="text-slate-500">No. BM</span>
-                    <span className="font-semibold text-slate-800">BM-2606-015</span>
+                    <span className="font-semibold text-slate-800">{noBm}</span>
                   </div>
                   <div className="flex justify-between py-2">
                     <span className="text-slate-500">Tanggal</span>
-                    <span className="font-semibold text-slate-800">16/06/2026</span>
+                    <span className="font-semibold text-slate-800">{todayLabel}</span>
                   </div>
                   <div className="flex justify-between py-2">
                     <span className="text-slate-500">Kategori</span>
@@ -755,7 +1071,7 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                   </div>
                   <div className="flex justify-between py-2">
                     <span className="text-slate-500">Sumber</span>
-                    <span className="font-semibold text-slate-800">{sumber}</span>
+                    <span className="font-semibold text-slate-800">{effectiveSumber}</span>
                   </div>
                   <div className="flex justify-between py-2">
                     <span className="text-slate-500">Referensi</span>
@@ -847,11 +1163,10 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                       <button
                         type="button"
                         onClick={() => setKondisiFisik("Baik")}
-                        className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-1.5 font-medium ${
-                          kondisiFisik === "Baik"
-                            ? "border-green-700 bg-green-50 text-green-800"
-                            : "border-gray-300 bg-white text-slate-600"
-                        }`}
+                        className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-1.5 font-medium ${kondisiFisik === "Baik"
+                          ? "border-green-700 bg-green-50 text-green-800"
+                          : "border-gray-300 bg-white text-slate-600"
+                          }`}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Baik
@@ -859,11 +1174,10 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                       <button
                         type="button"
                         onClick={() => setKondisiFisik("Tidak sesuai")}
-                        className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-1.5 font-medium ${
-                          kondisiFisik === "Tidak sesuai"
-                            ? "border-red-600 bg-red-50 text-red-700"
-                            : "border-gray-300 bg-white text-slate-600"
-                        }`}
+                        className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-1.5 font-medium ${kondisiFisik === "Tidak sesuai"
+                          ? "border-red-600 bg-red-50 text-red-700"
+                          : "border-gray-300 bg-white text-slate-600"
+                          }`}
                       >
                         Tidak sesuai
                       </button>
@@ -896,13 +1210,36 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                         Gudang tujuan <span className="text-red-500">*</span>
                       </label>
                       <select
-                        value={gudangTujuan}
-                        onChange={(e) => setGudangTujuan(e.target.value)}
+                        value={gudangId || gudangTujuan}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const found = gudangOptions.find((g) => g.id === val);
+                          if (found) {
+                            setGudangId(found.id);
+                            setGudangTujuan(found.namaGudang);
+                            const firstRak = rakOptions.find((r) => r.gudangId === found.id);
+                            setRakId(firstRak?.id || "");
+                            setZonaRak(firstRak ? `${firstRak.kodeRak} - ${firstRak.namaRak}` : "");
+                          } else {
+                            setGudangId("");
+                            setGudangTujuan(val);
+                          }
+                        }}
                         className="col-span-7 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-slate-800 focus:border-green-700 focus:outline-none"
                       >
-                        <option>Gudang Karantina</option>
-                        <option>Gudang Benih A</option>
-                        <option>Gudang Benih B</option>
+                        {gudangOptions.length > 0 ? (
+                          gudangOptions.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              [{g.kodeGudang}] {g.namaGudang}
+                            </option>
+                          ))
+                        ) : (
+                          <>
+                            <option value="Gudang Karantina">Gudang Karantina</option>
+                            <option value="Gudang Benih A">Gudang Benih A</option>
+                            <option value="Gudang Benih B">Gudang Benih B</option>
+                          </>
+                        )}
                       </select>
                     </div>
                     <div className="grid grid-cols-12 items-center gap-2">
@@ -910,13 +1247,29 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                         Zona/Rak <span className="text-red-500">*</span>
                       </label>
                       <select
-                        value={zonaRak}
-                        onChange={(e) => setZonaRak(e.target.value)}
+                        value={rakId || zonaRak}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const found = rakOptions.find((r) => r.id === val);
+                          if (found) {
+                            setRakId(found.id);
+                            setZonaRak(`${found.kodeRak} - ${found.namaRak}`);
+                          } else {
+                            setRakId("");
+                            setZonaRak(val);
+                          }
+                        }}
                         className="col-span-7 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-slate-800 focus:border-green-700 focus:outline-none"
                       >
-                        <option>KAR-A-01</option>
-                        <option>KAR-A-02</option>
-                        <option>BEN-B-01</option>
+                        {raksInGudang.length > 0 ? (
+                          raksInGudang.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              [{r.kodeRak}] {r.namaRak}
+                            </option>
+                          ))
+                        ) : (
+                          <option value="">Tidak ada rak di gudang ini</option>
+                        )}
                       </select>
                     </div>
                   </div>
@@ -973,7 +1326,7 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                     <Factory className="h-5 w-5 text-green-700" />
                     <div>
                       <div className="text-[11px] text-slate-500">Sumber Penerimaan</div>
-                      <div className="font-bold text-slate-800">{sumber}</div>
+                      <div className="font-bold text-slate-800">{effectiveSumber}</div>
                     </div>
                   </div>
                 </div>
@@ -995,14 +1348,14 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                     <FileText className="h-4 w-4 text-slate-500" />
                     <div>
                       <div className="text-[11px] text-slate-500">No. BM</div>
-                      <div className="font-bold text-slate-800">BM-2606-015</div>
+                      <div className="font-bold text-slate-800">{noBm}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-slate-500" />
                     <div>
                       <div className="text-[11px] text-slate-500">Tanggal</div>
-                      <div className="font-bold text-slate-800">16/06/2026</div>
+                      <div className="font-bold text-slate-800">{todayLabel}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1016,7 +1369,7 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
                     <Factory className="h-4 w-4 text-slate-500" />
                     <div>
                       <div className="text-[11px] text-slate-500">Sumber</div>
-                      <div className="font-bold text-slate-800">{sumber}</div>
+                      <div className="font-bold text-slate-800">{effectiveSumber}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1215,7 +1568,7 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCloseModal}
               className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-gray-50"
             >
               Batal
@@ -1224,8 +1577,9 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
             {step >= 3 && (
               <button
                 type="button"
-                onClick={() => alert("Draft berhasil disimpan")}
-                className="rounded-lg border border-green-700 bg-white px-4 py-2 text-xs font-medium text-green-700 hover:bg-green-50"
+                disabled={submitting}
+                onClick={() => handleSaveTransaction(true)}
+                className="rounded-lg border border-green-700 bg-white px-4 py-2 text-xs font-medium text-green-700 hover:bg-green-50 disabled:opacity-50"
               >
                 Simpan Draft
               </button>
@@ -1234,7 +1588,7 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
             {step < 4 ? (
               <button
                 type="button"
-                onClick={() => setStep(step + 1)}
+                onClick={handleNextStep}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-green-700 px-4 py-2 text-xs font-medium text-white hover:bg-green-800"
               >
                 {step === 1 && "Lanjut ke Dokumen Referensi"}
@@ -1245,15 +1599,14 @@ export default function TerimaBarangModal({ isOpen = true, onClose = () => {} })
             ) : (
               <button
                 type="button"
-                disabled={!allChecked}
-                onClick={handleSubmit}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium text-white ${
-                  allChecked
-                    ? "bg-green-700 hover:bg-green-800"
-                    : "cursor-not-allowed bg-green-700/50"
-                }`}
+                disabled={!allChecked || submitting}
+                onClick={() => handleSaveTransaction(false)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium text-white ${allChecked && !submitting
+                  ? "bg-green-700 hover:bg-green-800"
+                  : "cursor-not-allowed bg-green-700/50"
+                  }`}
               >
-                Konfirmasi &amp; Posting
+                {submitting ? "Memposting..." : "Konfirmasi & Posting"}
                 <ArrowRight className="h-4 w-4" />
               </button>
             )}
