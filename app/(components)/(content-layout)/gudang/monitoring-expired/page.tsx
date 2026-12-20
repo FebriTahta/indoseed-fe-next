@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Pageheader from "@/shared/layouts-components/page-header/pageheader";
-import StatsWidgets, { StatItem } from "@/app/(components)/(content-layout)/shared/StatsWidgets";
 import QcTabs, { QcTabItem } from "../../qc/shared/QcTabs";
 import { useCurrentUser } from "@/app/hooks/useCurrentUser";
 import { monitoringExpiredService } from "@/app/services/monitoringExpiredService";
@@ -54,19 +53,10 @@ export default function MonitoringExpiredPage() {
     loadRingkasan();
   }, [loadRingkasan, refreshKey]);
 
-  /** Muat ulang KPI, daftar, dan detail setelah ada perubahan data. */
+  /** Muat ulang ringkasan, daftar, dan detail setelah ada perubahan data. */
   const refresh = () => setRefreshKey((k) => k + 1);
 
   const r = ringkasan;
-  const statItems: StatItem[] = useMemo(
-    () => [
-      { title: "Total Lot", value: r?.totalLot ?? 0, subtitle: `${r?.aman ?? 0} aman • ${r?.tanpaExpired ?? 0} tanpa expired`, icon: "ri-stack-line", bgColor: "bg-emerald-50", textColor: "text-emerald-600" },
-      { title: "Mendekati Expired", value: r?.peringatan ?? 0, subtitle: `(${(r?.batas.kritis ?? 30) + 1} – ${r?.batas.peringatan ?? 90} hari)`, icon: "ri-calendar-schedule-line", bgColor: "bg-amber-50", textColor: "text-amber-600" },
-      { title: "Expired Kritis", value: r?.kritis ?? 0, subtitle: `(${(r?.batas.blokir ?? 0) + 1} – ${r?.batas.kritis ?? 30} hari)`, icon: "ri-alarm-warning-line", bgColor: "bg-orange-50", textColor: "text-orange-600" },
-      { title: "Sudah Expired", value: r?.expired ?? 0, subtitle: r?.batas.blokir ? `Termasuk sisa ≤ ${r.batas.blokir} hari` : "Melewati tanggal expired", icon: "ri-calendar-close-line", bgColor: "bg-rose-50", textColor: "text-rose-600" },
-    ],
-    [r]
-  );
 
   const pilihStatus = (s: StatusExpired) => {
     setStatusFilter((cur) => (cur === s ? "" : s));
@@ -78,8 +68,6 @@ export default function MonitoringExpiredPage() {
       <Pageheader currentpage="Monitoring Expired" activepage="Gudang & Inventory" mainpage="Monitoring Expired" />
 
       <div className="space-y-4">
-        <StatsWidgets items={statItems} columns={4} />
-
         {r?.notifikasi.length ? (
           <div className="flex flex-col gap-2">
             {r.notifikasi.map((n) => (

@@ -14,11 +14,11 @@ import ParameterBelumDiujiAlert from "../../shared/ParameterBelumDiujiAlert";
 import BukaUlangPengujianButton from "../../shared/BukaUlangPengujianButton";
 import HasilRing from "./HasilRing";
 import { summarizeParameters } from "../utils";
-import { pendingStepsFor } from "../../shared/qcFlow";
+import { lamaUji, pendingStepsFor } from "../../shared/qcFlow";
 import { HasilDetailState } from "@/app/hooks/useHasilDetail";
 import { useCurrentUser } from "@/app/hooks/useCurrentUser";
 import { HASIL_TIDAK_VALID, PermintaanPengujian, QC_STATUS } from "@/app/types/qc";
-import { formatDateTime, formatNumber } from "@/app/lib/format";
+import { formatDate, formatDateTime, formatNumber } from "@/app/lib/format";
 
 type TabKey = "ringkasan" | "parameter" | "dokumentasi" | "riwayat";
 
@@ -39,10 +39,13 @@ const informasiItems = (data: PermintaanPengujian) => [
   { label: "Tipe", value: data.tipe },
   { label: "No. Sampel", value: data.noSampel },
   { label: "Petani Mitra", value: data.petani },
-  { label: "Tanggal Pengujian", value: formatDateTime(data.tanggalSelesaiUji) },
   { label: "Lahan", value: data.lahan },
   { label: "Analis", value: data.petugasQc?.nama },
   { label: "Jumlah Sampel", value: `${formatNumber(data.jumlahSampel)} ${data.satuanSampel || ""}`.trim() },
+  { label: "Lama Uji", value: lamaUji(data) },
+  { label: "Tanggal Uji", value: formatDateTime(data.tanggalMulaiUji) },
+  { label: "Selesai Uji", value: formatDateTime(data.tanggalSelesaiUji) },
+  { label: "Batas Expired", value: data.karantina?.tanggalExpired ? formatDate(data.karantina.tanggalExpired) : "Menunggu hasil akhir" },
 ];
 
 /** Panel samping halaman Hasil Pengujian: ringkasan, parameter, dokumentasi, riwayat & aksi review. */

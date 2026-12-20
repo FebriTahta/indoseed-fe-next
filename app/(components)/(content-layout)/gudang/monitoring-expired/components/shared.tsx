@@ -160,6 +160,12 @@ export function TimelineExpired({ ringkasan, active, onSelect }: TimelineProps) 
         <div className="md:w-28 shrink-0">
           <div className="text-sm font-bold text-gray-800">Hari ini</div>
           <div className="text-xs text-gray-500">{tanggal.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}</div>
+          {ringkasan && (
+            <div className="mt-2 text-[11px] text-gray-500">
+              <b className="text-gray-800">{ringkasan.totalLot.toLocaleString("id-ID")}</b> lot
+              {ringkasan.tanpaExpired > 0 && <span className="block">{ringkasan.tanpaExpired.toLocaleString("id-ID")} tanpa expired</span>}
+            </div>
+          )}
         </div>
         <div className="flex-1 min-w-0">
           <div className="grid grid-cols-4 gap-1 text-center">

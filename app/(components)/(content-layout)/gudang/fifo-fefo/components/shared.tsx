@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { iconButtonClass } from "@/app/(components)/(content-layout)/shared/buttonStyles";
 import { fifoFefoService } from "@/app/services/fifoFefoService";
 import gudangService from "@/app/services/gudangService";
 import { FifoFefoMeta, LotPrioritas, MetodePengeluaran, StatusUmur } from "@/app/types/fifoFefo";
@@ -203,14 +202,6 @@ export function FifoModal({ open, title, onClose, children, footer, maxWidthClas
       </div>
     </div>,
     document.body
-  );
-}
-
-export function KeluarkanIconButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
-  return (
-    <button type="button" onClick={onClick} disabled={disabled} title="Keluarkan stok" aria-label="Keluarkan stok" className={iconButtonClass("amber")}>
-      <i className="ri-logout-box-r-line"></i>
-    </button>
   );
 }
 

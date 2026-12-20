@@ -12,6 +12,7 @@ import StatsWidgets from '../../shared/StatsWidgets';
 import DataTable from '../../shared/DataTable';
 import { AddButton, ViewIconButton, EditIconButton, ResetButton } from '../../shared/ActionButtons';
 import QcPageHeader from '../shared/QcPageHeader';
+import QcTabs, { QcTabItem } from '../shared/QcTabs';
 import AddStandardMethodModal from './AddStandardMethodModal';
 import { qcService } from '@/app/services/qcService';
 import { useQC } from '@/app/hooks/useQC';
@@ -28,6 +29,16 @@ const OPERATOR_LABEL: Record<string, string> = {
   '>=': 'lebih besar daripada samadengan (≥)',
   range: 'rentang (min - maks)',
 };
+
+type TabKey = 'daftar' | 'riwayat';
+
+const TABS: QcTabItem<TabKey>[] = [
+  { key: 'daftar', label: 'Daftar Metode Uji', icon: 'ri-flask-line' },
+  { key: 'riwayat', label: 'Riwayat Perubahan', icon: 'ri-time-line' },
+];
+
+/** Batas maksimal endpoint riwayat metode uji. */
+const RIWAYAT_LIMIT = 50;
 
 const describeOperator = (batas?: string | null) => {
   const parsed = parseBatasAcuan(batas);
@@ -151,10 +162,11 @@ export default function StandarMetodeUjiPage() {
   };
 
   // Riwayat perubahan terbaru dari tabel test_method_riwayat
+  const [tab, setTab] = useState<TabKey>('daftar');
   const [recentHistory, setRecentHistory] = useState<TestMethodRiwayat[]>([]);
   useEffect(() => {
     qcService
-      .getMethodRiwayat(5)
+      .getMethodRiwayat(RIWAYAT_LIMIT)
       .then((res) => setRecentHistory(res.data || []))
       .catch((err) => console.error('Gagal memuat riwayat metode uji:', err));
   }, [methods]);
@@ -211,169 +223,166 @@ export default function StandarMetodeUjiPage() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mt-6">
         <div className={`transition-all duration-300 ${selectedItem ? 'xl:col-span-8' : 'xl:col-span-12'}`}>
           <div className="box">
-            <div className="box-body">
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end mb-4">
-                <div className="md:col-span-3">
-                  <label className="text-xs font-semibold text-gray-600 mb-1 block">Pencarian</label>
-                  <SearchInput placeholder="Cari kode atau nama..." value={searchInput} onChange={setSearchInput} loading={loading} />
-                </div>
+            <QcTabs<TabKey> tabs={TABS} active={tab} onChange={setTab} embedded />
+            {tab === 'daftar' && (
+              <div className="box-body">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end mb-4">
+                  <div className="md:col-span-3">
+                    <label className="text-xs font-semibold text-gray-600 mb-1 block">Pencarian</label>
+                    <SearchInput placeholder="Cari kode atau nama..." value={searchInput} onChange={setSearchInput} loading={loading} />
+                  </div>
 
-                <div className="md:col-span-2">
-                  <label className="text-xs font-semibold text-gray-600 mb-1 block">Jenis Uji</label>
-                  <select
-                    className="form-select text-sm h-[38px] w-full"
-                    value={jenisUjiInput}
-                    onChange={(e) => setJenisUjiInput(e.target.value)}
-                  >
-                    <option value="">Semua Jenis</option>
-                    {lookupOptions('JENIS_UJI').map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="md:col-span-3">
-                  <label className="text-xs font-semibold text-gray-600 mb-1 block">Komoditas</label>
-                  <select
-                    className="form-select text-sm h-[38px] w-full"
-                    value={komoditasInput}
-                    onChange={(e) => setKomoditasInput(e.target.value)}
-                  >
-                    <option value="">Semua Komoditas</option>
-                    {komoditasOptions.map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="md:col-span-2">
-                  <label className="text-xs font-semibold text-gray-600 mb-1 block">Status</label>
-                  <select
-                    className="form-select text-sm h-[38px] w-full"
-                    value={statusInput}
-                    onChange={(e) => setStatusInput(e.target.value)}
-                  >
-                    <option value="">Semua Status</option>
-                    <option value="Aktif">Aktif</option>
-                    <option value="Nonaktif">Nonaktif</option>
-                  </select>
-                </div>
-
-                <div className="md:col-span-2">
-                  <ResetButton
-                    className="w-full h-[38px] !py-0 !text-xs"
-                    onClick={handleResetFilter}
-                    label="Reset Filter"
-                  />
-                </div>
-              </div>
-
-              <DataTable
-                headers={[
-                  'No', 'Kode Metode', 'Nama Metode Uji', 'Jenis Uji', 'Standar Acuan', 'Komoditas', 'Status', 'Aksi'
-                ]}
-                items={paginated}
-                currentPage={currentPage}
-                pageSize={pageSize}
-                totalPages={totalPages}
-                totalRecords={sortedMethods.length}
-                headerTextSize="12px"
-                bodyTextSize="10px"
-                onPageChange={setCurrentPage}
-                onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
-                renderRow={(item, index) => {
-                  const isSelected = selectedItem?.id === item.id;
-                  return (
-                    <tr
-                      key={item.id}
-                      onClick={() => setSelectedItem(item)}
-                      className={`border-b border-defaultborder cursor-pointer transition-colors ${isSelected ? 'bg-primary/5 hover:bg-primary/10' : 'hover:bg-gray-50'
-                        }`}
+                  <div className="md:col-span-2">
+                    <label className="text-xs font-semibold text-gray-600 mb-1 block">Jenis Uji</label>
+                    <select
+                      className="form-select text-sm h-[38px] w-full"
+                      value={jenisUjiInput}
+                      onChange={(e) => setJenisUjiInput(e.target.value)}
                     >
-                      <td className="p-3 text-sm">{(currentPage - 1) * pageSize + index + 1}</td>
-                      <td className="p-3 text-sm text-primary font-medium">{item.kode}</td>
-                      <td className="p-3 text-sm font-semibold text-gray-800">{item.nama}</td>
-                      <td className="p-3 text-sm">{item.jenisUji || '-'}</td>
-                      <td className="p-3 text-sm">{item.standar?.kode || '-'}</td>
-                      <td className="p-3 text-sm">{item.komoditas || 'Semua Komoditas'}</td>
-                      <td className="p-3 text-sm">
-                        <span className={`badge bg-${item.status === 'Aktif' ? 'success' : 'danger'}/10 text-${item.status === 'Aktif' ? 'success' : 'danger'} rounded-full px-2 py-1 flex items-center gap-1 w-fit`}>
-                          <i className={`text-xs ${item.status === 'Aktif' ? 'ri-checkbox-circle-line' : 'ri-close-circle-line'}`}></i>
-                          {item.status}
-                        </span>
-                      </td>
-                      <td className="p-3 text-sm" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex gap-2">
-                          <ViewIconButton onClick={() => setSelectedItem(item)} />
-                          <EditIconButton onClick={() => router.push(`/qc/standar-metode-uji/edit/${item.id}`)} />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                }}
-              />
-            </div>
-          </div>
+                      <option value="">Semua Jenis</option>
+                      {lookupOptions('JENIS_UJI').map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
+                    </select>
+                  </div>
 
-          <div className="box mt-6">
-            <div className="box-header flex items-center justify-between py-2.5 px-4">
-              <div className="flex items-center gap-2">
-                <i className="ri-time-line text-lg text-emerald-600"></i>
-                <h6 className="box-title text-sm font-bold text-gray-800">Riwayat Perubahan</h6>
-              </div>
-            </div>
-            <div className="box-body p-0">
-              <div className="table-responsive">
-                <table className="table whitespace-nowrap table-bordered min-w-full">
-                  <thead className="bg-gray-50/70 border-b border-defaultborder">
-                    <tr className="border-b border-defaultborder bg-gray-50/70 text-gray-700 font-semibold text-xs">
-                      <th scope="col" className="text-start py-2.5 px-3.5 text-xs font-semibold text-gray-700">Tanggal</th>
-                      <th scope="col" className="text-start py-2.5 px-3.5 text-xs font-semibold text-gray-700">User</th>
-                      <th scope="col" className="text-start py-2.5 px-3.5 text-xs font-semibold text-gray-700">Aktivitas</th>
-                      <th scope="col" className="text-start py-2.5 px-3.5 text-xs font-semibold text-gray-700">Keterangan</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-defaultborder text-xs text-gray-700">
-                    {recentHistory.length > 0 ? (
-                      recentHistory.map((item) => {
-                        let activityColor = 'text-primary';
-                        if (item.aksi === 'Tambah Data') activityColor = 'text-emerald-600';
-                        else if (item.aksi === 'Nonaktifkan') activityColor = 'text-amber-600';
-                        const method = methods.find((m) => m.id === item.testMethodId);
+                  <div className="md:col-span-3">
+                    <label className="text-xs font-semibold text-gray-600 mb-1 block">Komoditas</label>
+                    <select
+                      className="form-select text-sm h-[38px] w-full"
+                      value={komoditasInput}
+                      onChange={(e) => setKomoditasInput(e.target.value)}
+                    >
+                      <option value="">Semua Komoditas</option>
+                      {komoditasOptions.map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
+                    </select>
+                  </div>
 
-                        return (
-                          <tr
-                            key={item.id}
-                            onClick={() => method && setSelectedItem(method)}
-                            className="border-b border-defaultborder hover:bg-gray-50 cursor-pointer transition-colors"
-                            title="Klik untuk melihat detail metode ini"
-                          >
-                            <td className="py-2.5 px-3.5 text-xs text-gray-700">
-                              {formatDateTime(item.createdAt)}
-                            </td>
-                            <td className="py-2.5 px-3.5 text-xs font-medium text-gray-800">
-                              {item.oleh || '-'}
-                            </td>
-                            <td className={`py-2.5 px-3.5 text-xs font-medium ${activityColor}`}>
-                              {item.aksi}
-                            </td>
-                            <td className="py-2.5 px-3.5 text-xs text-gray-700">
-                              <span className="font-semibold">{item.testMethod?.kode}</span> {item.keterangan || ''}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    ) : (
-                      <tr>
-                        <td colSpan={4} className="py-4 px-3.5 text-center text-xs text-gray-400">
-                          Belum ada riwayat perubahan metode uji
+                  <div className="md:col-span-2">
+                    <label className="text-xs font-semibold text-gray-600 mb-1 block">Status</label>
+                    <select
+                      className="form-select text-sm h-[38px] w-full"
+                      value={statusInput}
+                      onChange={(e) => setStatusInput(e.target.value)}
+                    >
+                      <option value="">Semua Status</option>
+                      <option value="Aktif">Aktif</option>
+                      <option value="Nonaktif">Nonaktif</option>
+                    </select>
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <ResetButton
+                      className="w-full h-[38px] !py-0 !text-xs"
+                      onClick={handleResetFilter}
+                      label="Reset Filter"
+                    />
+                  </div>
+                </div>
+
+                <DataTable
+                  headers={[
+                    'No', 'Kode Metode', 'Nama Metode Uji', 'Jenis Uji', 'Standar Acuan', 'Komoditas', 'Status', 'Aksi'
+                  ]}
+                  items={paginated}
+                  currentPage={currentPage}
+                  pageSize={pageSize}
+                  totalPages={totalPages}
+                  totalRecords={sortedMethods.length}
+                  headerTextSize="12px"
+                  bodyTextSize="10px"
+                  onPageChange={setCurrentPage}
+                  onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+                  renderRow={(item, index) => {
+                    const isSelected = selectedItem?.id === item.id;
+                    return (
+                      <tr
+                        key={item.id}
+                        onClick={() => setSelectedItem(item)}
+                        className={`border-b border-defaultborder cursor-pointer transition-colors ${isSelected ? 'bg-primary/5 hover:bg-primary/10' : 'hover:bg-gray-50'
+                          }`}
+                      >
+                        <td className="p-3 text-sm">{(currentPage - 1) * pageSize + index + 1}</td>
+                        <td className="p-3 text-sm text-primary font-medium">{item.kode}</td>
+                        <td className="p-3 text-sm font-semibold text-gray-800">{item.nama}</td>
+                        <td className="p-3 text-sm">{item.jenisUji || '-'}</td>
+                        <td className="p-3 text-sm">{item.standar?.kode || '-'}</td>
+                        <td className="p-3 text-sm">{item.komoditas || 'Semua Komoditas'}</td>
+                        <td className="p-3 text-sm">
+                          <span className={`badge bg-${item.status === 'Aktif' ? 'success' : 'danger'}/10 text-${item.status === 'Aktif' ? 'success' : 'danger'} rounded-full px-2 py-1 flex items-center gap-1 w-fit`}>
+                            <i className={`text-xs ${item.status === 'Aktif' ? 'ri-checkbox-circle-line' : 'ri-close-circle-line'}`}></i>
+                            {item.status}
+                          </span>
+                        </td>
+                        <td className="p-3 text-sm" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex gap-2">
+                            <ViewIconButton onClick={() => setSelectedItem(item)} />
+                            <EditIconButton onClick={() => router.push(`/qc/standar-metode-uji/edit/${item.id}`)} />
+                          </div>
                         </td>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
+                    );
+                  }}
+                />
               </div>
-            </div>
+            )}
+
+            {tab === 'riwayat' && (
+              <div className="box-body">
+                <div className="table-responsive">
+                  <table className="table whitespace-nowrap table-bordered min-w-full">
+                    <thead className="bg-gray-50/70 border-b border-defaultborder">
+                      <tr className="border-b border-defaultborder bg-gray-50/70 text-gray-700 font-semibold text-xs">
+                        <th scope="col" className="text-start py-2.5 px-3.5 text-xs font-semibold text-gray-700">Tanggal</th>
+                        <th scope="col" className="text-start py-2.5 px-3.5 text-xs font-semibold text-gray-700">User</th>
+                        <th scope="col" className="text-start py-2.5 px-3.5 text-xs font-semibold text-gray-700">Aktivitas</th>
+                        <th scope="col" className="text-start py-2.5 px-3.5 text-xs font-semibold text-gray-700">Keterangan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-defaultborder text-xs text-gray-700">
+                      {recentHistory.length > 0 ? (
+                        recentHistory.map((item) => {
+                          let activityColor = 'text-primary';
+                          if (item.aksi === 'Tambah Data') activityColor = 'text-emerald-600';
+                          else if (item.aksi === 'Nonaktifkan') activityColor = 'text-amber-600';
+                          const method = methods.find((m) => m.id === item.testMethodId);
+
+                          return (
+                            <tr
+                              key={item.id}
+                              onClick={() => method && setSelectedItem(method)}
+                              className="border-b border-defaultborder hover:bg-gray-50 cursor-pointer transition-colors"
+                              title="Klik untuk melihat detail metode ini"
+                            >
+                              <td className="py-2.5 px-3.5 text-xs text-gray-700">
+                                {formatDateTime(item.createdAt)}
+                              </td>
+                              <td className="py-2.5 px-3.5 text-xs font-medium text-gray-800">
+                                {item.oleh || '-'}
+                              </td>
+                              <td className={`py-2.5 px-3.5 text-xs font-medium ${activityColor}`}>
+                                {item.aksi}
+                              </td>
+                              <td className="py-2.5 px-3.5 text-xs text-gray-700">
+                                <span className="font-semibold">{item.testMethod?.kode}</span> {item.keterangan || ''}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td colSpan={4} className="py-4 px-3.5 text-center text-xs text-gray-400">
+                            Belum ada riwayat perubahan metode uji
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

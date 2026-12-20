@@ -11,9 +11,10 @@ import { ViewIconButton } from "@/app/(components)/(content-layout)/shared/Actio
 import QcCard from "../../shared/QcCard";
 import QcStatusBadge from "../../shared/QcStatusBadge";
 import QcReasonModal from "../../shared/QcReasonModal";
+import QcTabs, { QcTabItem } from "../../shared/QcTabs";
 import StatusDonut from "../../shared/karantina/StatusDonut";
 import AlertList from "../../shared/karantina/AlertList";
-import RiwayatAktivitasCard from "../../shared/karantina/RiwayatAktivitasCard";
+import { RIWAYAT_LIMIT_MAX, RiwayatAktivitasTable } from "../../shared/karantina/RiwayatAktivitasTable";
 import { SumberDataNote } from "../../shared/karantina/KarantinaPageHeader";
 import { karantinaService } from "@/app/services/karantinaService";
 import { usePaginatedList } from "@/app/hooks/usePaginatedList";
@@ -27,6 +28,14 @@ type Filters = Pick<KarantinaListParams, "search" | "status" | "komoditas">;
 
 const INITIAL_FILTERS: Filters = { search: "", status: "", komoditas: "" };
 const HEADERS = ["No. Release", "Batch/Lot", "Varietas", "Stok Fisik", "Lokasi", "No. Pengujian", "Status Uji", "Expired", "Status Release", "Kode Barang", "Aksi"];
+
+type TabKey = "daftar" | "riwayat";
+
+const TABS: QcTabItem<TabKey>[] = [
+  { key: "daftar", label: "Daftar Release Benih", icon: "ri-seedling-line" },
+  { key: "riwayat", label: "Riwayat Aktivitas Release", icon: "ri-history-line" },
+];
+
 const STATUS_OPTIONS: Option[] = [KARANTINA_STATUS.SIAP_RELEASE, KARANTINA_STATUS.RELEASED].map((v) => ({ value: v, label: v }));
 const HARI_MS = 24 * 60 * 60 * 1000;
 
@@ -54,6 +63,7 @@ const ReleaseBenihList = () => {
   const [selected, setSelected] = useState<KarantinaBenih | null>(null);
   const [approveTarget, setApproveTarget] = useState<KarantinaBenih | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [tab, setTab] = useState<TabKey>("daftar");
 
   const list = usePaginatedList<KarantinaBenih, Filters>(
     (params) => karantinaService.getList({ ...params, scope: "release" }),
@@ -154,12 +164,14 @@ const ReleaseBenihList = () => {
       <StatsWidgets items={statItems} columns={5} />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        <div className="xl:col-span-9 space-y-4 min-w-0">
-          <QcCard
-            title="Daftar Release Benih"
-            icon="ri-seedling-line"
-            bodyClassName="space-y-3"
+        <div className="xl:col-span-9 min-w-0 bg-white rounded-xl shadow-sm border border-gray-100">
+          <QcTabs<TabKey>
+            tabs={TABS}
+            active={tab}
+            onChange={setTab}
+            embedded
             action={
+              tab === "daftar" &&
               canRelease && (
                 <button
                   type="button"
@@ -171,33 +183,39 @@ const ReleaseBenihList = () => {
                 </button>
               )
             }
-          >
-            <SumberDataNote />
-            <FilterRow
-              search={filters.search || ""}
-              onSearchChange={(val) => setFilters({ search: val })}
-              searchPlaceholder="Cari batch, varietas, no. release, kode barang..."
-              selectFilters={filterConfig}
-              onReset={resetFilters}
-            />
-            <DataTable
-              headers={HEADERS}
-              items={items}
-              renderRow={renderRow}
-              currentPage={list.page}
-              pageSize={list.pageSize}
-              totalPages={list.totalPages}
-              totalRecords={list.total}
-              onPageChange={list.setPage}
-              onPageSizeChange={list.setPageSize}
-              headerTextSize="11px"
-              bodyTextSize="11px"
-              isLoading={loading}
-              emptyMessage="Belum ada batch yang lulus QC."
-            />
-          </QcCard>
-
-          <RiwayatAktivitasCard title="Riwayat Aktivitas Release" scope="release" refreshKey={refreshKey} />
+          />
+          {tab === "daftar" && (
+            <div className="p-4 space-y-3">
+              <SumberDataNote />
+              <FilterRow
+                search={filters.search || ""}
+                onSearchChange={(val) => setFilters({ search: val })}
+                searchPlaceholder="Cari batch, varietas, no. release, kode barang..."
+                selectFilters={filterConfig}
+                onReset={resetFilters}
+              />
+              <DataTable
+                headers={HEADERS}
+                items={items}
+                renderRow={renderRow}
+                currentPage={list.page}
+                pageSize={list.pageSize}
+                totalPages={list.totalPages}
+                totalRecords={list.total}
+                onPageChange={list.setPage}
+                onPageSizeChange={list.setPageSize}
+                headerTextSize="11px"
+                bodyTextSize="11px"
+                isLoading={loading}
+                emptyMessage="Belum ada batch yang lulus QC."
+              />
+            </div>
+          )}
+          {tab === "riwayat" && (
+            <div className="p-4">
+              <RiwayatAktivitasTable scope="release" refreshKey={refreshKey} limit={RIWAYAT_LIMIT_MAX} />
+            </div>
+          )}
         </div>
 
         <div className="xl:col-span-3 space-y-4">
