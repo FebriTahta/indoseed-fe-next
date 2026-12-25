@@ -17,6 +17,7 @@ import {
   Layers,
   LayoutGrid,
   Pencil,
+  Plus,
   Save,
   Search,
   ShieldCheck,
@@ -31,6 +32,12 @@ import {
   OpnamePersonelOption,
   OpnameRakOption,
 } from '@/app/types/stokOpname';
+import ModalAddGudang, {
+  CreatedGudangData,
+} from '@/app/(components)/(content-layout)/gudang/shared/ModalAddGudang';
+import ModalAddRak, {
+  CreatedRakData,
+} from '@/app/(components)/(content-layout)/gudang/shared/ModalAddRak';
 
 const STEPS = [
   { id: 1, label: 'Informasi Opname' },
@@ -80,6 +87,8 @@ export default function TambahStockOpnamePage() {
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingLots, setLoadingLots] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showAddGudangModal, setShowAddGudangModal] = useState(false);
+  const [showAddRakModal, setShowAddRakModal] = useState(false);
 
   // Master Options
   const [gudangs, setGudangs] = useState<OpnameGudangOption[]>([]);
@@ -263,9 +272,63 @@ export default function TambahStockOpnamePage() {
 
   // Raks filtered by selected Gudang
   const raksInSelectedGudang = useMemo(() => {
-    if (!gudangId) return raks;
+    if (!gudangId) return [];
     return raks.filter((r) => r.gudangId === gudangId);
   }, [raks, gudangId]);
+
+  const handleGudangCreated = async (newGudang: CreatedGudangData) => {
+    setGudangs((prev) => {
+      if (prev.some((g) => g.id === newGudang.id)) return prev;
+      return [
+        ...prev,
+        {
+          ...newGudang,
+          _count: { raks: 0, stokLot: 0 },
+        },
+      ];
+    });
+    setGudangId(newGudang.id);
+    const matchingRaks = raks.filter((r) => r.gudangId === newGudang.id);
+    setRakId(matchingRaks[0]?.id || '');
+
+    const optRes = await stokOpnameService.getOptions().catch(() => null);
+    if (optRes?.data) {
+      setGudangs(optRes.data.gudangs || []);
+      setRaks(optRes.data.raks || []);
+    }
+  };
+
+  const handleRakCreated = async (newRak: CreatedRakData) => {
+    const newOption: OpnameRakOption = {
+      id: newRak.id,
+      kodeRak: newRak.kodeRak,
+      namaRak: newRak.namaRak,
+      gudangId: newRak.gudangId,
+      kodeGudang: newRak.kodeGudang || null,
+      namaGudang: newRak.namaGudang || null,
+      kategori: newRak.kategori,
+      kapasitas: newRak.kapasitas ?? 1000,
+      baris: newRak.baris ?? 'A',
+      kolom: newRak.kolom ?? '1',
+      level: newRak.level ?? '1',
+      status: newRak.status,
+      _count: { stokLots: 0 },
+    };
+    setRaks((prev) => {
+      if (prev.some((r) => r.id === newRak.id)) return prev;
+      return [...prev, newOption];
+    });
+    if (newRak.gudangId) {
+      setGudangId(newRak.gudangId);
+    }
+    setRakId(newRak.id);
+
+    const optRes = await stokOpnameService.getOptions().catch(() => null);
+    if (optRes?.data) {
+      setGudangs(optRes.data.gudangs || []);
+      setRaks(optRes.data.raks || []);
+    }
+  };
 
   const selectedGudang = useMemo(
     () => gudangs.find((g) => g.id === gudangId) || null,
@@ -380,6 +443,14 @@ export default function TambahStockOpnamePage() {
       }
     }
     if (currentStep === 2) {
+      if (!gudangId) {
+        toast.warning('Silakan pilih Gudang terlebih dahulu');
+        return false;
+      }
+      if (!rakId) {
+        toast.warning('Silakan pilih Rak pada gudang tersebut untuk dilakukan stock opname per rak');
+        return false;
+      }
       if (selectedItemsList.length === 0) {
         toast.warning('Minimal pilih 1 item / lot pada rak untuk diopname');
         return false;
@@ -631,43 +702,120 @@ export default function TambahStockOpnamePage() {
                     </div>
 
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Gudang <span className="text-red-500">*</span>
-                      </label>
-                      <select
-                        value={gudangId}
-                        onChange={(e) => handleGudangChange(e.target.value)}
-                        className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:border-emerald-700 focus:outline-none"
-                      >
-                        <option value="">Pilih Gudang</option>
-                        {gudangs.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            [{g.kodeGudang}] {g.namaGudang}
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Gudang <span className="text-red-500">*</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddGudangModal(true)}
+                          className="inline-flex items-center gap-1 rounded-md border border-emerald-700 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Add Gudang
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={gudangId}
+                          onChange={(e) => handleGudangChange(e.target.value)}
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs text-slate-800 focus:border-emerald-700 focus:outline-none"
+                        >
+                          <option value="">
+                            {gudangs.length === 0
+                              ? '-- Belum ada gudang, tambahkan gudang --'
+                              : 'Pilih Gudang'}
                           </option>
-                        ))}
-                      </select>
+                          {gudangs.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              [{g.kodeGudang}] {g.namaGudang}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddGudangModal(true)}
+                          title="Tambah Gudang Baru"
+                          className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-emerald-700 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
+                      {gudangs.length === 0 && (
+                        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900">
+                          <span>Belum ada data gudang aktif.</span>
+                          <button
+                            type="button"
+                            onClick={() => setShowAddGudangModal(true)}
+                            className="font-semibold text-emerald-700 hover:underline"
+                          >
+                            + Tambah Gudang
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                        Rak Penyimpanan (Target Opname Per Rak) <span className="text-red-500">*</span>
-                      </label>
-                      <select
-                        value={rakId}
-                        onChange={(e) => setRakId(e.target.value)}
-                        className="w-full rounded-lg border border-emerald-300 bg-emerald-50/30 px-3.5 py-2 text-xs font-semibold text-slate-800 focus:border-emerald-700 focus:outline-none"
-                      >
-                        {raksInSelectedGudang.length === 0 ? (
-                          <option value="">Belum ada rak terdaftar di gudang ini</option>
-                        ) : (
-                          raksInSelectedGudang.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              [{r.kodeRak}] {r.namaRak} (Pos {r.baris || 'A'}-{r.kolom || '1'}-
-                              {r.level || '1'}) — {r._count?.stokLots ?? 0} lot
-                            </option>
-                          ))
-                        )}
-                      </select>
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Rak Penyimpanan (Target Opname Per Rak) <span className="text-red-500">*</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddRakModal(true)}
+                          className="inline-flex items-center gap-1 rounded-md bg-[#0d6832] px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-900"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Add Rak
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={rakId}
+                          onChange={(e) => setRakId(e.target.value)}
+                          className={`w-full rounded-lg border px-3.5 py-2 text-xs font-semibold text-slate-800 focus:border-emerald-700 focus:outline-none ${
+                            !rakId
+                              ? 'border-amber-400 bg-amber-50/40'
+                              : 'border-emerald-300 bg-emerald-50/30'
+                          }`}
+                        >
+                          {!gudangId ? (
+                            <option value="">Pilih gudang terlebih dahulu</option>
+                          ) : raksInSelectedGudang.length === 0 ? (
+                            <option value="">Belum ada rak terdaftar di gudang ini</option>
+                          ) : (
+                            <>
+                              <option value="">-- Pilih Rak Penyimpanan --</option>
+                              {raksInSelectedGudang.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  [{r.kodeRak}] {r.namaRak} (Pos {r.baris || 'A'}-{r.kolom || '1'}-
+                                  {r.level || '1'}) — {r._count?.stokLots ?? 0} lot
+                                </option>
+                              ))}
+                            </>
+                          )}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddRakModal(true)}
+                          title="Tambah Rak Baru"
+                          className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-emerald-700 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
+                      {gudangId && raksInSelectedGudang.length === 0 && (
+                        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900">
+                          <span>Gudang ini belum memiliki rak. Stock opname wajib memilih rak.</span>
+                          <button
+                            type="button"
+                            onClick={() => setShowAddRakModal(true)}
+                            className="shrink-0 rounded bg-[#0d6832] px-2 py-0.5 font-semibold text-white hover:bg-emerald-900"
+                          >
+                            + Tambah Rak
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -769,14 +917,24 @@ export default function TambahStockOpnamePage() {
 
                   <div className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Gudang <span className="text-red-500">*</span>
-                      </label>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Gudang <span className="text-red-500">*</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddGudangModal(true)}
+                          className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                        >
+                          + Add Gudang
+                        </button>
+                      </div>
                       <select
                         value={gudangId}
                         onChange={(e) => handleGudangChange(e.target.value)}
                         className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
                       >
+                        <option value="">Pilih Gudang</option>
                         {gudangs.map((g) => (
                           <option key={g.id} value={g.id}>
                             [{g.kodeGudang}] {g.namaGudang}
@@ -786,19 +944,41 @@ export default function TambahStockOpnamePage() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Rak Target <span className="text-red-500">*</span>
-                      </label>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Rak Target <span className="text-red-500">*</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddRakModal(true)}
+                          className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                        >
+                          + Add Rak
+                        </button>
+                      </div>
                       <select
                         value={rakId}
                         onChange={(e) => setRakId(e.target.value)}
-                        className="w-full rounded-lg border border-emerald-300 bg-emerald-50/30 px-3 py-2 text-xs font-semibold text-slate-800"
+                        className={`w-full rounded-lg border px-3 py-2 text-xs font-semibold text-slate-800 ${
+                          !rakId
+                            ? 'border-amber-400 bg-amber-50/40'
+                            : 'border-emerald-300 bg-emerald-50/30'
+                        }`}
                       >
-                        {raksInSelectedGudang.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            [{r.kodeRak}] {r.namaRak} ({r._count?.stokLots ?? 0} lot)
-                          </option>
-                        ))}
+                        {!gudangId ? (
+                          <option value="">Pilih gudang terlebih dahulu</option>
+                        ) : raksInSelectedGudang.length === 0 ? (
+                          <option value="">Belum ada rak di gudang ini</option>
+                        ) : (
+                          <>
+                            <option value="">-- Pilih Rak Target --</option>
+                            {raksInSelectedGudang.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                [{r.kodeRak}] {r.namaRak} ({r._count?.stokLots ?? 0} lot)
+                              </option>
+                            ))}
+                          </>
+                        )}
                       </select>
                     </div>
 
@@ -1682,6 +1862,24 @@ export default function TambahStockOpnamePage() {
           </div>
         </div>
       </div>
+
+      {/* Pop-up Modal Add Gudang & Add Rak */}
+      <ModalAddGudang
+        isOpen={showAddGudangModal}
+        onClose={() => setShowAddGudangModal(false)}
+        onSuccess={handleGudangCreated}
+        existingGudangs={gudangs}
+      />
+
+      <ModalAddRak
+        isOpen={showAddRakModal}
+        onClose={() => setShowAddRakModal(false)}
+        onSuccess={handleRakCreated}
+        gudangOptions={gudangs}
+        defaultGudangId={gudangId}
+        existingRaks={raks}
+        onRequestAddGudang={() => setShowAddGudangModal(true)}
+      />
     </div>
   );
 }

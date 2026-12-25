@@ -18,6 +18,7 @@ import {
   Link2,
   MapPin,
   Package,
+  Plus,
   RefreshCw,
   RotateCcw,
   Search,
@@ -31,6 +32,8 @@ import { karantinaService } from "@/app/services/karantinaService";
 import { barangMasukService } from "@/app/services/terimaBarangService";
 import { KarantinaBenih } from "@/app/types/qc";
 import { toast } from "react-toastify";
+import ModalAddGudang, { CreatedGudangData } from "@/app/(components)/(content-layout)/gudang/shared/ModalAddGudang";
+import ModalAddRak, { CreatedRakData } from "@/app/(components)/(content-layout)/gudang/shared/ModalAddRak";
 
 interface ReferenceDocItem {
   id: string;
@@ -300,10 +303,12 @@ export default function TerimaBarangModal({
     { id: string; kodeRak: string; namaRak: string; gudangId: string | null }[]
   >([]);
   const [gudangId, setGudangId] = useState("");
-  const [gudangTujuan, setGudangTujuan] = useState("Gudang Benih Utama & Cold Storage");
+  const [gudangTujuan, setGudangTujuan] = useState("");
   const [rakId, setRakId] = useState("");
   const [zonaRak, setZonaRak] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [showAddGudangModal, setShowAddGudangModal] = useState(false);
+  const [showAddRakModal, setShowAddRakModal] = useState(false);
 
   // Step 4 state
   const [checks, setChecks] = useState({
@@ -411,6 +416,11 @@ export default function TerimaBarangModal({
             setRakId("");
             setZonaRak("");
           }
+        } else {
+          setGudangId("");
+          setGudangTujuan("");
+          setRakId("");
+          setZonaRak("");
         }
       }
     });
@@ -506,7 +516,69 @@ export default function TerimaBarangModal({
 
   const allChecked = checks.fisik && checks.sesuai && checks.memahami;
 
-  const raksInGudang = rakOptions.filter((r) => !gudangId || r.gudangId === gudangId);
+  const raksInGudang = gudangId ? rakOptions.filter((r) => r.gudangId === gudangId) : [];
+
+  const handleGudangCreated = async (newGudang: CreatedGudangData) => {
+    setGudangOptions((prev) => {
+      if (prev.some((g) => g.id === newGudang.id)) return prev;
+      return [...prev, newGudang];
+    });
+    setGudangId(newGudang.id);
+    setGudangTujuan(newGudang.namaGudang);
+    const matchingRak = rakOptions.find((r) => r.gudangId === newGudang.id);
+    if (matchingRak) {
+      setRakId(matchingRak.id);
+      setZonaRak(`${matchingRak.kodeRak} - ${matchingRak.namaRak}`);
+    } else {
+      setRakId("");
+      setZonaRak("");
+    }
+    const optRes = await barangMasukService.getOptions().catch(() => null);
+    if (optRes?.data) {
+      setGudangOptions(optRes.data.gudangs || []);
+      setRakOptions(optRes.data.raks || []);
+    }
+  };
+
+  const handleRakCreated = async (newRak: CreatedRakData) => {
+    setRakOptions((prev) => {
+      if (prev.some((r) => r.id === newRak.id)) return prev;
+      return [
+        ...prev,
+        {
+          id: newRak.id,
+          kodeRak: newRak.kodeRak,
+          namaRak: newRak.namaRak,
+          gudangId: newRak.gudangId,
+        },
+      ];
+    });
+    if (newRak.gudangId) {
+      setGudangId(newRak.gudangId);
+      const matchedGudang = gudangOptions.find((g) => g.id === newRak.gudangId);
+      if (matchedGudang) {
+        setGudangTujuan(matchedGudang.namaGudang);
+      } else if (newRak.namaGudang) {
+        setGudangTujuan(newRak.namaGudang);
+      }
+    }
+    setRakId(newRak.id);
+    setZonaRak(`${newRak.kodeRak} - ${newRak.namaRak}`);
+    const optRes = await barangMasukService.getOptions().catch(() => null);
+    if (optRes?.data) {
+      setGudangOptions(optRes.data.gudangs || []);
+      setRakOptions(optRes.data.raks || []);
+    }
+  };
+
+  const defaultAddGudangKategori =
+    kategori === "Packing"
+      ? "packing"
+      : kategori === "Bahan Treatment"
+      ? "treatment"
+      : kategori === "Stok Umum"
+      ? "umum"
+      : "benih";
 
   const handleCloseModal = () => {
     setStep(1);
@@ -531,11 +603,27 @@ export default function TerimaBarangModal({
         );
         return;
       }
+      if (!gudangId) {
+        toast.warning("Gudang tujuan wajib dipilih. Tambahkan gudang jika belum tersedia.");
+        return;
+      }
+      if (!rakId) {
+        toast.warning("Zona/Rak penyimpanan wajib dipilih. Tambahkan rak jika belum tersedia.");
+        return;
+      }
     }
     setStep((s) => Math.min(4, s + 1));
   };
 
   const handleSaveTransaction = async (isDraft = false) => {
+    if (!gudangId) {
+      toast.warning("Gudang tujuan wajib dipilih.");
+      return;
+    }
+    if (!rakId) {
+      toast.warning("Zona/Rak penyimpanan wajib dipilih sebelum menyimpan transaksi.");
+      return;
+    }
     setSubmitting(true);
     try {
       const selectedRakObj = rakOptions.find((r) => r.id === rakId);
@@ -1201,77 +1289,145 @@ export default function TerimaBarangModal({
               {/* D. Lokasi Penyimpanan & Dampak Inventory */}
               <div className="space-y-4">
                 <div className="rounded-xl border border-gray-200 p-4">
-                  <h3 className="mb-3 text-sm font-bold text-slate-800">
-                    D. Lokasi Penyimpanan
-                  </h3>
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-slate-800">
+                      D. Lokasi Penyimpanan
+                    </h3>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowAddGudangModal(true)}
+                        className="inline-flex items-center gap-1 rounded-md border border-green-700 bg-white px-2 py-1 text-[11px] font-semibold text-green-700 hover:bg-green-50"
+                      >
+                        <Plus className="h-3 w-3" />
+                        Add Gudang
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddRakModal(true)}
+                        className="inline-flex items-center gap-1 rounded-md bg-green-700 px-2 py-1 text-[11px] font-semibold text-white hover:bg-green-800"
+                      >
+                        <Plus className="h-3 w-3" />
+                        Add Rak
+                      </button>
+                    </div>
+                  </div>
                   <div className="space-y-3 text-xs">
                     <div className="grid grid-cols-12 items-center gap-2">
-                      <label className="col-span-5 font-medium text-slate-700">
+                      <label className="col-span-4 font-medium text-slate-700">
                         Gudang tujuan <span className="text-red-500">*</span>
                       </label>
-                      <select
-                        value={gudangId || gudangTujuan}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          const found = gudangOptions.find((g) => g.id === val);
-                          if (found) {
-                            setGudangId(found.id);
-                            setGudangTujuan(found.namaGudang);
-                            const firstRak = rakOptions.find((r) => r.gudangId === found.id);
-                            setRakId(firstRak?.id || "");
-                            setZonaRak(firstRak ? `${firstRak.kodeRak} - ${firstRak.namaRak}` : "");
-                          } else {
-                            setGudangId("");
-                            setGudangTujuan(val);
-                          }
-                        }}
-                        className="col-span-7 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-slate-800 focus:border-green-700 focus:outline-none"
-                      >
-                        {gudangOptions.length > 0 ? (
-                          gudangOptions.map((g) => (
+                      <div className="col-span-8 flex items-center gap-1.5">
+                        <select
+                          value={gudangId}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const found = gudangOptions.find((g) => g.id === val);
+                            if (found) {
+                              setGudangId(found.id);
+                              setGudangTujuan(found.namaGudang);
+                              const firstRak = rakOptions.find((r) => r.gudangId === found.id);
+                              setRakId(firstRak?.id || "");
+                              setZonaRak(firstRak ? `${firstRak.kodeRak} - ${firstRak.namaRak}` : "");
+                            } else {
+                              setGudangId("");
+                              setGudangTujuan("");
+                              setRakId("");
+                              setZonaRak("");
+                            }
+                          }}
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-slate-800 focus:border-green-700 focus:outline-none"
+                        >
+                          <option value="">-- Pilih Gudang Tujuan --</option>
+                          {gudangOptions.map((g) => (
                             <option key={g.id} value={g.id}>
                               [{g.kodeGudang}] {g.namaGudang}
                             </option>
-                          ))
-                        ) : (
-                          <>
-                            <option value="Gudang Karantina">Gudang Karantina</option>
-                            <option value="Gudang Benih A">Gudang Benih A</option>
-                            <option value="Gudang Benih B">Gudang Benih B</option>
-                          </>
-                        )}
-                      </select>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddGudangModal(true)}
+                          title="Tambah Gudang Baru"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-green-700 bg-green-50 text-green-700 hover:bg-green-100"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                     <div className="grid grid-cols-12 items-center gap-2">
-                      <label className="col-span-5 font-medium text-slate-700">
+                      <label className="col-span-4 font-medium text-slate-700">
                         Zona/Rak <span className="text-red-500">*</span>
                       </label>
-                      <select
-                        value={rakId || zonaRak}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          const found = rakOptions.find((r) => r.id === val);
-                          if (found) {
-                            setRakId(found.id);
-                            setZonaRak(`${found.kodeRak} - ${found.namaRak}`);
-                          } else {
-                            setRakId("");
-                            setZonaRak(val);
-                          }
-                        }}
-                        className="col-span-7 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-slate-800 focus:border-green-700 focus:outline-none"
-                      >
-                        {raksInGudang.length > 0 ? (
-                          raksInGudang.map((r) => (
+                      <div className="col-span-8 flex items-center gap-1.5">
+                        <select
+                          value={rakId}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const found = rakOptions.find((r) => r.id === val);
+                            if (found) {
+                              setRakId(found.id);
+                              setZonaRak(`${found.kodeRak} - ${found.namaRak}`);
+                            } else {
+                              setRakId("");
+                              setZonaRak("");
+                            }
+                          }}
+                          className={`w-full rounded-lg border px-3 py-1.5 text-slate-800 focus:border-green-700 focus:outline-none ${
+                            !rakId
+                              ? "border-amber-400 bg-amber-50/40"
+                              : "border-gray-300 bg-white"
+                          }`}
+                        >
+                          <option value="">
+                            {!gudangId
+                              ? "-- Pilih gudang terlebih dahulu --"
+                              : raksInGudang.length === 0
+                              ? "-- Belum ada rak di gudang ini --"
+                              : "-- Pilih Zona/Rak Penyimpanan --"}
+                          </option>
+                          {raksInGudang.map((r) => (
                             <option key={r.id} value={r.id}>
                               [{r.kodeRak}] {r.namaRak}
                             </option>
-                          ))
-                        ) : (
-                          <option value="">Tidak ada rak di gudang ini</option>
-                        )}
-                      </select>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddRakModal(true)}
+                          title="Tambah Rak Baru"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-green-700 bg-green-50 text-green-700 hover:bg-green-100"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
+
+                    {gudangOptions.length === 0 && (
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                        <span>Belum ada data gudang aktif. Silakan tambah gudang terlebih dahulu.</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddGudangModal(true)}
+                          className="shrink-0 rounded-md bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700"
+                        >
+                          + Tambah Gudang
+                        </button>
+                      </div>
+                    )}
+
+                    {gudangId && raksInGudang.length === 0 && (
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                        <span>Gudang ini belum memiliki rak. Barang masuk wajib memilih rak.</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddRakModal(true)}
+                          className="shrink-0 rounded-md bg-green-700 px-2.5 py-1 font-semibold text-white hover:bg-green-800"
+                        >
+                          + Tambah Rak
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1613,6 +1769,25 @@ export default function TerimaBarangModal({
           </div>
         </div>
       </div>
+
+      {/* Pop-up Modal Add Gudang & Add Rak */}
+      <ModalAddGudang
+        isOpen={showAddGudangModal}
+        onClose={() => setShowAddGudangModal(false)}
+        onSuccess={handleGudangCreated}
+        existingGudangs={gudangOptions}
+        defaultKategori={defaultAddGudangKategori}
+      />
+
+      <ModalAddRak
+        isOpen={showAddRakModal}
+        onClose={() => setShowAddRakModal(false)}
+        onSuccess={handleRakCreated}
+        gudangOptions={gudangOptions}
+        defaultGudangId={gudangId}
+        existingRaks={rakOptions}
+        onRequestAddGudang={() => setShowAddGudangModal(true)}
+      />
     </div>
   );
 }

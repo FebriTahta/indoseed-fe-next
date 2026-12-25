@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import useManajemenStok from '@/app/hooks/useManajemenStok';
 import KomposisiStokDonut from './component/KomposisiStokDonut';
 import RingkasanStatusWidget from './component/RingkasanStatusWidget';
@@ -55,8 +56,50 @@ export default function ManajemenStokPage() {
     handleExportCsv,
   } = useManajemenStok();
 
-  // Active menu dropdown id
-  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
+  // Active menu dropdown state (rendered outside table via portal)
+  const [activeMenu, setActiveMenu] = useState<{
+    item: StokBenihBersihItem;
+    top?: number;
+    bottom?: number;
+    right: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!activeMenu) return;
+    const handleClose = () => setActiveMenu(null);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveMenu(null);
+    };
+    window.addEventListener('scroll', handleClose, true);
+    window.addEventListener('resize', handleClose);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('scroll', handleClose, true);
+      window.removeEventListener('resize', handleClose);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [activeMenu]);
+
+  const handleToggleRowMenu = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    item: StokBenihBersihItem
+  ) => {
+    e.stopPropagation();
+    if (activeMenu?.item.id === item.id) {
+      setActiveMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuHeightEstimate = 128;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpward = spaceBelow < menuHeightEstimate && rect.top > menuHeightEstimate;
+    setActiveMenu({
+      item,
+      top: openUpward ? undefined : rect.bottom + 6,
+      bottom: openUpward ? window.innerHeight - rect.top + 6 : undefined,
+      right: Math.max(12, window.innerWidth - rect.right),
+    });
+  };
 
   const renderStatusBadge = (status: string) => {
     switch (status) {
@@ -498,51 +541,19 @@ export default function ManajemenStokPage() {
                             </button>
 
                             {/* Dropdown Options */}
-                            <div className="relative">
+                            <div>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setActiveMenuId(activeMenuId === item.id ? null : item.id)
-                                }
-                                className="w-7 h-7 rounded-lg border border-gray-200 text-gray-400 hover:text-gray-600 hover:bg-gray-50 flex items-center justify-center transition-colors"
+                                onClick={(e) => handleToggleRowMenu(e, item)}
+                                title="Opsi Lainnya"
+                                className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors ${
+                                  activeMenu?.item.id === item.id
+                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
+                                    : 'border-gray-200 text-gray-400 hover:text-gray-600 hover:bg-gray-50'
+                                }`}
                               >
                                 <i className="ri-more-fill text-sm"></i>
                               </button>
-
-                              {activeMenuId === item.id && (
-                                <div className="absolute right-0 top-8 z-30 w-44 bg-white rounded-xl shadow-lg border border-gray-200 py-1.5 animate-fade-in text-left">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveMenuId(null);
-                                      handleOpenDetailModal(item);
-                                    }}
-                                    className="w-full px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2"
-                                  >
-                                    <i className="ri-eye-line text-gray-400"></i> Detail Lot & QC
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveMenuId(null);
-                                      handleOpenKartuStok(item);
-                                    }}
-                                    className="w-full px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2"
-                                  >
-                                    <i className="ri-file-list-3-line text-gray-400"></i> Kartu Stok
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveMenuId(null);
-                                      alert(`Alokasi order penjualan untuk lot ${item.noLot}`);
-                                    }}
-                                    className="w-full px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2"
-                                  >
-                                    <i className="ri-share-box-line text-gray-400"></i> Alokasikan Order
-                                  </button>
-                                </div>
-                              )}
                             </div>
                           </div>
                         </td>
@@ -667,6 +678,62 @@ export default function ManajemenStokPage() {
         stats={stats}
         onExportCsv={handleExportCsv}
       />
+
+      {/* Portal Dropdown Menu agar tidak terpotong container tabel */}
+      {activeMenu &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[9998]"
+              onClick={() => setActiveMenu(null)}
+            />
+            <div
+              style={{
+                top: activeMenu.top,
+                bottom: activeMenu.bottom,
+                right: activeMenu.right,
+              }}
+              className="fixed z-[9999] w-44 rounded-xl border border-gray-200 bg-white py-1.5 text-left shadow-xl animate-fade-in"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  const targetItem = activeMenu.item;
+                  setActiveMenu(null);
+                  handleOpenDetailModal(targetItem);
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50"
+              >
+                <i className="ri-eye-line text-gray-400"></i> Detail Lot &amp; QC
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const targetItem = activeMenu.item;
+                  setActiveMenu(null);
+                  handleOpenKartuStok(targetItem);
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50"
+              >
+                <i className="ri-file-list-3-line text-gray-400"></i> Kartu Stok
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const targetLot = activeMenu.item.noLot;
+                  setActiveMenu(null);
+                  alert(`Alokasi order penjualan untuk lot ${targetLot}`);
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50"
+              >
+                <i className="ri-share-box-line text-gray-400"></i> Alokasikan Order
+              </button>
+            </div>
+          </>,
+          document.body
+        )}
     </div>
   );
 }
